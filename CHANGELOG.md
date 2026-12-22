@@ -7,6 +7,11 @@ project follows the versioning policy in
 
 ## [Unreleased]
 
+## [0.0.3] - 2026-12-22
+
+A preview for trying the API. `0.1.0` will be the first release intended for
+use.
+
 ### Added
 
 - Settings types for configuration files: `SubscriptionSettings` with
@@ -82,47 +87,46 @@ project follows the versioning policy in
 - Deliveries decode on the blocking thread pool, up to `concurrency` at once,
   before they are distributed in receive order. A delivery that fails to decode
   is routed by the error policy without waiting behind earlier deliveries.
-- `ChannelSource` delivers the new `ChannelMessage<T>` instead of
+- **Breaking:** `ChannelSource` delivers the new `ChannelMessage<T>` instead of
   `Delivery<T, ChannelRaw>`.
-- `FailureKind`, `FailureAction`, `Jitter`,
-  `SubscriptionStatus`, `HttpMethod`, `RabbitMqValue`, `ServiceBusValue`, and
-  `SqsAttributeValue` are `#[non_exhaustive]`, as are `RetryPolicy`,
-  `ErrorPolicy`, `TransactionBatch`, `HealthReport`, `SubscriptionReport`, and
-  every adapter's `*Metadata` struct. Build the structs from `Default` or their
-  constructors; the `testing` record functions build adapter metadata.
-- `Subscription::retry` is renamed to `handler_retry`, and `dlq`, `dlq_with`,
-  and `dlq_retry` to `dead_letter`, `dead_letter_with`, and
+- **Breaking:** `FailureKind`, `FailureAction`, `Jitter`, `SubscriptionStatus`,
+  `HttpMethod`, `RabbitMqValue`, `ServiceBusValue`, and `SqsAttributeValue` are
+  `#[non_exhaustive]`, as are `RetryPolicy`, `ErrorPolicy`, `TransactionBatch`,
+  `HealthReport`, `SubscriptionReport`, and every adapter's `*Metadata` struct.
+  Build the structs from `Default` or their constructors; the `testing` record
+  functions build adapter metadata.
+- **Breaking:** `Subscription::retry` is renamed to `handler_retry`, and `dlq`,
+  `dlq_with`, and `dlq_retry` to `dead_letter`, `dead_letter_with`, and
   `dead_letter_retry`.
-- The `forward` module is renamed to `record`.
-- The fields of `KafkaPrepared` and `PulsarPrepared` are private, and the
-  `body()` and `data()` accessors of the other prepared outputs are renamed to
-  `payload()`.
-- `PulsarMetadata::publish_time`, `SqsMetadata::sent_timestamp`, and
-  `SqsMetadata::first_receive_timestamp` are `i64` milliseconds, like the other
-  adapters' timestamps.
+- **Breaking:** The `forward` module is renamed to `record`.
+- **Breaking:** The fields of `KafkaPrepared` and `PulsarPrepared` are private,
+  and the `body()` and `data()` accessors of the other prepared outputs are
+  renamed to `payload()`.
+- **Breaking:** `PulsarMetadata::publish_time`, `SqsMetadata::sent_timestamp`,
+  and `SqsMetadata::first_receive_timestamp` are `i64` milliseconds, like the
+  other adapters' timestamps.
 - The Kafka source polls its consumer on a thread of its own, which also runs
   its rebalance callbacks.
-
-- `IntoHandler` markers gained a fourth element, `Stateless` or `WithState`;
-  `Subscription::new`, `Subscription::new_emitting`, and `App::subscribe` infer
-  it.
-- `Subscription::new` and `App::subscribe` also take a handler returning
-  `Emit<T>`, choosing one output or `Emit` from the handler's return type and
-  the sink. A sink whose item type is not otherwise fixed, such as
+- **Breaking:** `IntoHandler` markers gained a fourth element, `Stateless` or
+  `WithState`; `Subscription::new` and `App::subscribe` infer it.
+- **Breaking:** `Subscription::new` and `App::subscribe` also take a handler
+  returning `Emit<T>`, choosing one output or `Emit` from the handler's return
+  type and the sink. A sink whose item type is not otherwise fixed, such as
   `InMemorySink::default()`, or a handler that never returns `Ok`, may need its
   type written out.
 
 ### Removed
 
-- `Subscription::new_emitting`; pass a handler returning `Emit<T>` to
-  `Subscription::new` or `App::subscribe` instead.
-- `SubscriptionConfig` and `Subscription::config`; the `Subscription` builder
-  methods set every setting.
-- `ProcessingOrder` and `Subscription::ordering`; use `Subscription::distribution`
-  with `SourceOrder` for `PerKey` and `Parallel` for `Unordered`.
-- The `metadata()` methods of the adapter records, which duplicated their
-  public `metadata` field.
-- The implementations of the Pulsar client's `AuthProvider` for
+- **Breaking:** `Subscription::new_emitting`; pass a handler returning `Emit<T>`
+  to `Subscription::new` or `App::subscribe` instead.
+- **Breaking:** `SubscriptionConfig` and `Subscription::config`; the
+  `Subscription` builder methods set every setting.
+- **Breaking:** `ProcessingOrder` and `Subscription::ordering`; use
+  `Subscription::distribution` with `SourceOrder` for `PerKey` and `Parallel`
+  for `Unordered`.
+- **Breaking:** The `metadata()` methods of the adapter records, which
+  duplicated their public `metadata` field.
+- **Breaking:** The implementations of the Pulsar client's `AuthProvider` for
   `PulsarAuthentication` and of `From<PulsarSubscriptionType>` for its
   subscription type, so that client is no longer part of the public API.
 
