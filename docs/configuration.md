@@ -177,10 +177,18 @@ Cloud credentials are best left to the platform: SQS uses the AWS default
 credential chain or `profile`, and Pub/Sub uses Application Default
 Credentials or `service_account_key_file`.
 
-Environment variables are strings; the `config` crate converts them to
-numbers and booleans. A list such as `topics` needs
-`Environment::list_separator(",")` with `with_list_parse_key` for each list
-key and `try_parsing(true)`.
+Environment variables are strings; the `config` crate reads them as numbers,
+booleans, or durations where the settings type expects one, with no extra
+setup. A list of names, Kafka's `brokers` and `topics`, also takes a
+comma-separated string, so `APP__ORDERS__SOURCE__TOPICS=orders,refunds` works
+too. Write a topic pattern that contains a comma, such as `^orders-.{1,3}$`,
+as a list in the file.
+
+Leave `Environment::try_parsing` off. It converts every variable that looks
+like a number or a boolean before the settings type sees it, and a string
+field does not get the original text back: a password of `007` arrives as
+`7`, `1e5` as `100000`, `1.50` as `1.5`, and `TRUE` as `true`, with no
+error.
 
 ## Settings reference
 
@@ -252,7 +260,7 @@ Converted with `Kafka::from`.
 
 | Key | Type | Default | Description | Reference |
 |---|---|---|---|---|
-| `brokers` | string | required | Bootstrap servers, comma separated | librdkafka [`bootstrap.servers`](https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md) |
+| `brokers` | comma-separated string, or list of strings | required | Bootstrap servers | librdkafka [`bootstrap.servers`](https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md) |
 | `client_id` | string | `rdkafka` | Client ID that brokers log and account quotas to | librdkafka [`client.id`](https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md) |
 | `security_protocol` | `plaintext`, `ssl`, `sasl_plaintext`, `sasl_ssl` | `sasl_ssl` with `sasl`, `ssl` with `tls`, otherwise `plaintext` | Transport and authentication protocol; must agree with `sasl` and `tls` | librdkafka [`security.protocol`](https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md) |
 | `sasl` | table | none | SASL authentication, see [`KafkaSaslSettings`](#kafkasaslsettings) | librdkafka [`sasl.mechanism`](https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md) |
@@ -298,7 +306,7 @@ Built with `Kafka::source_from`.
 | Key | Type | Default | Description | Reference |
 |---|---|---|---|---|
 | `group` | string | required | Consumer group ID | librdkafka [`group.id`](https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md) |
-| `topics` | list of strings | required | Topics to consume | [Configuration](adapters/kafka.md#configuration) |
+| `topics` | list of strings, or comma-separated string | required | Topics to consume | [Configuration](adapters/kafka.md#configuration) |
 | `auto_offset_reset` | `earliest`, `latest` | `latest` | Where a group without a committed offset starts | librdkafka [`auto.offset.reset`](https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md) |
 | `session_timeout` | duration | `"45s"` | Time without heartbeats before the consumer leaves the group | librdkafka [`session.timeout.ms`](https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md) |
 | `heartbeat_interval` | duration | `"3s"` | Interval of heartbeats to the group coordinator | librdkafka [`heartbeat.interval.ms`](https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md) |

@@ -238,28 +238,105 @@ mod kafka {
     }
 
     #[test]
-    fn topic_lists_come_from_a_separated_environment_variable() {
-        let settings: KafkaSourceSettings = config::Config::builder()
-            .add_source(config::File::from_str(
-                "group = \"billing\"",
-                config::FileFormat::Toml,
-            ))
-            .add_source(
-                config::Environment::with_prefix("APP")
-                    .prefix_separator("__")
-                    .separator("__")
-                    .list_separator(",")
-                    .with_list_parse_key("topics")
-                    .try_parsing(true)
-                    .source(Some(
-                        [("APP__TOPICS".to_owned(), "orders,refunds".to_owned())].into(),
-                    )),
-            )
-            .build()
-            .unwrap()
-            .try_deserialize()
-            .unwrap();
+    fn topics_come_from_a_list_or_a_comma_separated_string() {
+        for toml in [
+            r#"topics = ["orders", "refunds"]"#,
+            r#"topics = "orders,refunds""#,
+            r#"topics = " orders , refunds ""#,
+        ] {
+            let settings: KafkaSourceSettings =
+                load(&format!("group = \"billing\"\n{toml}"), &[]).unwrap();
+            assert_eq!(settings.topics, ["orders", "refunds"], "{toml}");
+        }
+
+        let settings: KafkaSourceSettings =
+            load(r#"group = "billing""#, &[("APP__TOPICS", "orders,refunds")]).unwrap();
         assert_eq!(settings.topics, ["orders", "refunds"]);
+
+        let settings: KafkaSourceSettings =
+            load(r#"group = "billing""#, &[("APP__TOPICS", "orders")]).unwrap();
+        assert_eq!(settings.topics, ["orders"]);
+
+        // Only a string is split: a list item keeps its comma.
+        let settings: KafkaSourceSettings = load(
+            r#"
+            group = "billing"
+            topics = ["^orders-.{1,3}$"]
+            "#,
+            &[],
+        )
+        .unwrap();
+        assert_eq!(settings.topics, ["^orders-.{1,3}$"]);
+
+        for topics in [
+            r#""orders,,refunds""#,
+            r#""orders,""#,
+            r#""""#,
+            r#"["orders", ""]"#,
+        ] {
+            let error = load::<KafkaSourceSettings>(
+                &format!("group = \"billing\"\ntopics = {topics}"),
+                &[],
+            )
+            .err()
+            .unwrap_or_else(|| panic!("{topics} was accepted"));
+            assert!(error.to_string().contains("empty item"), "{error}");
+        }
+    }
+
+    #[test]
+    fn brokers_come_from_a_list_or_a_comma_separated_string() {
+        for brokers in [
+            r#""broker-1:9092,broker-2:9092""#,
+            r#"" broker-1:9092 , broker-2:9092 ""#,
+            r#"["broker-1:9092", "broker-2:9092"]"#,
+        ] {
+            let settings: KafkaSettings = load(&format!("brokers = {brokers}"), &[]).unwrap();
+            assert_eq!(settings.brokers, "broker-1:9092,broker-2:9092", "{brokers}");
+        }
+
+        let settings: KafkaSettings =
+            load("", &[("APP__BROKERS", "broker-1:9092,broker-2:9092")]).unwrap();
+        assert_eq!(settings.brokers, "broker-1:9092,broker-2:9092");
+
+        for brokers in [
+            r#""broker-1:9092,""#,
+            r#"["broker-1:9092", ""]"#,
+            r#"["a:9092,b:9092"]"#,
+        ] {
+            assert!(
+                load::<KafkaSettings>(&format!("brokers = {brokers}"), &[]).is_err(),
+                "{brokers} was accepted"
+            );
+        }
+    }
+
+    #[test]
+    fn environment_strings_keep_their_text() {
+        // Without `try_parsing`, the `config` crate hands strings over as
+        // written and still reads numbers for numeric fields.
+        #[derive(serde::Deserialize)]
+        struct Settings {
+            kafka: KafkaSettings,
+            source: KafkaSourceSettings,
+        }
+
+        let settings: Settings = load(
+            r#"
+            kafka = { brokers = "localhost:9092", sasl = { mechanism = "plain", username = "billing" } }
+            [source]
+            group = "billing"
+            topics = "orders"
+            fetch_min_bytes = 1
+            "#,
+            &[
+                ("APP__KAFKA__SASL__PASSWORD", "007"),
+                ("APP__SOURCE__FETCH_MIN_BYTES", "1024"),
+            ],
+        )
+        .unwrap();
+        assert_eq!(settings.kafka.sasl.unwrap().password, "007");
+        assert_eq!(settings.source.fetch_min_bytes, Some(1024));
     }
 }
 

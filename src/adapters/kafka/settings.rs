@@ -7,7 +7,7 @@ use super::{
     source::KafkaSource,
     transaction::KafkaTransactionalSink,
 };
-use crate::settings::{duration, set};
+use crate::settings::{duration, set, string_list};
 use crate::{codec::RawBytes, dead_letter::DeadLetterSink};
 use serde::Deserialize;
 use std::{collections::HashMap, fmt, time::Duration};
@@ -31,7 +31,10 @@ use std::{collections::HashMap, fmt, time::Duration};
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub struct KafkaSettings {
-    /// Bootstrap servers, see [`Kafka::new`].
+    /// Bootstrap servers, see [`Kafka::new`]. Written as a comma-separated
+    /// string, `"broker-1:9092,broker-2:9092"`, or as a list,
+    /// `["broker-1:9092", "broker-2:9092"]`, which is joined with commas.
+    #[serde(deserialize_with = "string_list::comma_joined")]
     pub brokers: String,
     /// See [`Kafka::client_id`].
     #[serde(default)]
@@ -241,7 +244,11 @@ impl From<KafkaSettings> for Kafka {
 pub struct KafkaSourceSettings {
     /// Consumer group ID, see [`Kafka::source`].
     pub group: String,
-    /// Topics to consume, see [`Kafka::source`].
+    /// Topics to consume, see [`Kafka::source`]. Written as a list,
+    /// `["orders", "refunds"]`, or as a comma-separated string,
+    /// `"orders,refunds"`, such as from an environment variable. Write a
+    /// pattern that contains a comma, such as `^orders-.{1,3}$`, in a list.
+    #[serde(deserialize_with = "string_list::required")]
     pub topics: Vec<String>,
     /// See [`KafkaSource::auto_offset_reset`].
     #[serde(default)]

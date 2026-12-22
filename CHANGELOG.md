@@ -7,6 +7,18 @@ project follows the versioning policy in
 
 ## [Unreleased]
 
+### Changed
+
+- `KafkaSourceSettings::topics` also deserializes from a comma-separated string,
+  `"orders,refunds"`, and `KafkaSettings::brokers` also from a list, so both
+  can come from one environment variable without
+  `Environment::try_parsing`. Items are trimmed and an empty item is an error.
+
+### Fixed
+
+- `docs/configuration.md` no longer recommends `Environment::try_parsing`,
+  which silently turns string values such as a password of `007` into `7`.
+
 ## [0.0.3] - 2026-12-22
 
 A preview for trying the API. `0.1.0` will be the first release intended for

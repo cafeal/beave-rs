@@ -200,3 +200,90 @@ pub(crate) mod duration {
         }
     }
 }
+
+/// Deserializer for a list of strings written either as a list,
+/// `["orders", "refunds"]`, or as one comma-separated string,
+/// `"orders,refunds"`, which is how an environment variable carries a list.
+pub(crate) mod string_list {
+    use serde::{
+        Deserializer,
+        de::{Error, SeqAccess, Visitor},
+    };
+    use std::fmt;
+
+    /// A required list. Items of a string are trimmed; list items are kept
+    /// as written. An empty item is an error.
+    pub(crate) fn required<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Vec<String>, D::Error> {
+        deserializer.deserialize_any(StringList)
+    }
+
+    /// A required list kept as one comma-separated string, such as
+    /// librdkafka's `bootstrap.servers`: a list is joined with commas and a
+    /// string is trimmed item by item.
+    pub(crate) fn comma_joined<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<String, D::Error> {
+        let items = required(deserializer)?;
+        if items.iter().any(|item| item.contains(',')) {
+            return Err(D::Error::custom("list item contains a comma"));
+        }
+        Ok(items.join(","))
+    }
+
+    struct StringList;
+
+    impl<'de> Visitor<'de> for StringList {
+        type Value = Vec<String>;
+
+        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("a list of strings or a comma-separated string")
+        }
+
+        fn visit_str<E: Error>(self, text: &str) -> Result<Self::Value, E> {
+            split(text).map_err(E::custom)
+        }
+
+        fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+            let mut items = Vec::with_capacity(seq.size_hint().unwrap_or(0));
+            while let Some(item) = seq.next_element::<String>()? {
+                if item.is_empty() {
+                    return Err(A::Error::custom("empty item in list"));
+                }
+                items.push(item);
+            }
+            Ok(items)
+        }
+    }
+
+    /// Splits `text` at commas and trims each item.
+    pub(crate) fn split(text: &str) -> Result<Vec<String>, String> {
+        text.split(',')
+            .map(|item| {
+                let item = item.trim();
+                if item.is_empty() {
+                    Err(format!(
+                        "empty item in `{text}`: expected comma-separated names, such as \"orders,refunds\""
+                    ))
+                } else {
+                    Ok(item.to_owned())
+                }
+            })
+            .collect()
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::split;
+
+        #[test]
+        fn split_trims_items_and_rejects_empty_ones() {
+            assert_eq!(split("orders").unwrap(), ["orders"]);
+            assert_eq!(split(" orders , refunds ").unwrap(), ["orders", "refunds"]);
+            assert!(split("").is_err());
+            assert!(split("orders,,refunds").is_err());
+            assert!(split("orders,").is_err());
+        }
+    }
+}
