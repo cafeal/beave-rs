@@ -28,6 +28,7 @@ src/
 ├── dead_letter.rs         # DeadLetter envelope
 ├── distribution.rs        # Distribution, SourceOrder, and Parallel
 ├── retry.rs               # Retry policy and jitter
+├── settings.rs            # SubscriptionSettings and settings deserialization helpers
 ├── propagation.rs         # Trace-context carrier contract for outputs
 ├── telemetry.rs           # OpenTelemetry propagation (`opentelemetry` feature)
 ├── shutdown.rs            # Cancellation and process signals
@@ -76,7 +77,7 @@ src/
     ├── kafka/, pulsar/,   # Broker adapters (optional features), each with
     │   rabbitmq/, sqs/,   #   config, record, source, and sink modules
     │   pubsub/, servicebus/,
-    │   http/
+    │   http/              #   and a settings module for configuration files
     ├── pending.rs         # Private bound on unconfirmed broker publications
     ├── iter.rs
     ├── memory.rs
