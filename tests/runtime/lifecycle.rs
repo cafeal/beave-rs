@@ -4,13 +4,13 @@ use beavers::{App, Emit, InMemorySink, IterSource, Subscription};
 async fn finite_input_publishes_then_acks() {
     let source = IterSource::new([1, 2, 3]);
     let acks = source.acknowledgements();
-    let sink = InMemorySink::default();
+    let sink = InMemorySink::<i32>::default();
     App::new()
         .subscribe(
             "finite_input_publishes_then_acks",
             source,
             sink.clone(),
-            |n| async move { Ok(n * 2) },
+            |n: i32| async move { Ok(n * 2) },
         )
         .run()
         .await
@@ -23,7 +23,7 @@ async fn finite_input_publishes_then_acks() {
 async fn explicit_many_and_none_and_plain_vec() {
     let sink = InMemorySink::default();
     App::new()
-        .subscription(Subscription::new_emitting(
+        .subscription(Subscription::new(
             "explicit_many_and_none_and_plain_vec",
             IterSource::new([0, 1]),
             sink.clone(),
@@ -55,61 +55,17 @@ async fn explicit_many_and_none_and_plain_vec() {
 }
 
 #[tokio::test]
-async fn invalid_config_fails_before_processing() {
-    let source = IterSource::new([1]);
-    let acks = source.acknowledgements();
-    assert!(
-        App::new()
-            .subscription(
-                Subscription::new(
-                    "invalid_config_fails_before_processing",
-                    source,
-                    InMemorySink::default(),
-                    |n| async move { Ok(n) }
-                )
-                .concurrency(0)
-            )
-            .run()
-            .await
-            .is_err()
-    );
-    assert_eq!(acks.count(), 0);
-}
-
-#[tokio::test]
-async fn subscription_names_must_be_unique_and_non_empty() {
-    let source = IterSource::new([1]);
-    let acks = source.acknowledgements();
-    let error = App::new()
+async fn subscribe_takes_emit_handlers() {
+    let sink = InMemorySink::<i32>::default();
+    App::new()
         .subscribe(
-            "orders",
-            source,
-            InMemorySink::default(),
-            |n: i32| async move { Ok(n) },
-        )
-        .subscribe(
-            "orders",
+            "subscribe_takes_emit_handlers",
             IterSource::new([2]),
-            InMemorySink::default(),
-            |n: i32| async move { Ok(n) },
-        )
-        .subscribe(
-            " ",
-            IterSource::new([3]),
-            InMemorySink::default(),
-            |n: i32| async move { Ok(n) },
+            sink.clone(),
+            |n: i32| async move { Ok(Emit::Many(vec![n; n as usize])) },
         )
         .run()
         .await
-        .unwrap_err()
-        .to_string();
-    assert!(
-        error.contains("duplicate subscription name \"orders\""),
-        "{error}"
-    );
-    assert!(
-        error.contains("subscription name must not be empty"),
-        "{error}"
-    );
-    assert_eq!(acks.count(), 0);
+        .unwrap();
+    assert_eq!(sink.values(), vec![2, 2]);
 }

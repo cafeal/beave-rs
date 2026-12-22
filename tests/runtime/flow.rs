@@ -127,14 +127,14 @@ async fn a_slow_key_pauses_while_other_keys_keep_flowing() {
 async fn a_source_that_cannot_pause_keeps_the_global_bound() {
     let acks = Arc::new(AtomicUsize::new(0));
     let source = DeliverySource::new((0..4).map(|value| keyed(value, 0, &acks)));
-    let sink = InMemorySink::default();
+    let sink = InMemorySink::<i32>::default();
     App::new()
         .subscription(
             Subscription::new(
                 "a_source_that_cannot_pause_keeps_the_global_bound",
                 source,
                 sink.clone(),
-                |value| async move { Ok(value) },
+                |value: i32| async move { Ok(value) },
             )
             .max_in_flight_per_key(1),
         )

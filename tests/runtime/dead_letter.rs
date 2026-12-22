@@ -20,7 +20,7 @@ fn text_source(payloads: &[&'static str]) -> (TextSource, Arc<AtomicUsize>) {
 #[tokio::test]
 async fn decode_failure_dead_letters_raw_delivery_and_continues() {
     let (source, acks) = text_source(&["1", "oops", "3"]);
-    let sink = InMemorySink::default();
+    let sink = InMemorySink::<i32>::default();
     let dlq = InMemorySink::default();
     App::new()
         .subscription(
@@ -28,7 +28,7 @@ async fn decode_failure_dead_letters_raw_delivery_and_continues() {
                 "decode_failure_dead_letters_raw_delivery_and_continues",
                 source,
                 sink.clone(),
-                |n| async move { Ok(n) },
+                |n: i32| async move { Ok(n) },
             )
             .dead_letter(dlq.clone())
             .error_policy(ErrorPolicy::default().decode(FailureAction::DeadLetter)),
@@ -49,14 +49,14 @@ async fn decode_failure_dead_letters_raw_delivery_and_continues() {
 #[tokio::test]
 async fn discard_acknowledges_without_output() {
     let (source, acks) = text_source(&["oops", "2"]);
-    let sink = InMemorySink::default();
+    let sink = InMemorySink::<i32>::default();
     App::new()
         .subscription(
             Subscription::new(
                 "discard_acknowledges_without_output",
                 source,
                 sink.clone(),
-                |n| async move { Ok(n) },
+                |n: i32| async move { Ok(n) },
             )
             .error_policy(ErrorPolicy::default().decode(FailureAction::Discard)),
         )
@@ -141,7 +141,7 @@ async fn encode_failure_dead_letters_input_without_partial_publish() {
     let dlq = InMemorySink::default();
     App::new()
         .subscription(
-            Subscription::new_emitting(
+            Subscription::new(
                 "encode_failure_dead_letters_input_without_partial_publish",
                 source,
                 sink.clone(),
@@ -171,7 +171,7 @@ async fn dead_letter_policy_without_sink_fails_validation() {
                 "dead_letter_policy_without_sink_fails_validation",
                 source,
                 sink.clone(),
-                |n| async move { Ok(n) },
+                |n: i32| async move { Ok(n) },
             )
             .error_policy(ErrorPolicy::dead_letter_all()),
         )
@@ -199,7 +199,7 @@ async fn dead_letter_retry_is_independent_of_publish_retry() {
                 "dead_letter_retry_is_independent_of_publish_retry",
                 source,
                 InMemorySink::<i32>::default(),
-                |_| async { Err(HandlerError::Reject(BoxError::from("reject"))) },
+                |_: i32| async { Err::<i32, _>(HandlerError::Reject(BoxError::from("reject"))) },
             )
             .dead_letter_with(dlq, |letter| Ok(letter.input.unwrap()))
             .publish_retry(fast().max_attempts(1))
@@ -223,7 +223,7 @@ async fn dead_letter_conversion_failure_does_not_ack() {
                 "dead_letter_conversion_failure_does_not_ack",
                 source,
                 InMemorySink::<i32>::default(),
-                |_| async { Err(HandlerError::Reject(BoxError::from("reject"))) },
+                |_: i32| async { Err::<i32, _>(HandlerError::Reject(BoxError::from("reject"))) },
             )
             .dead_letter_with(dlq.clone(), |_| Err("unsupported".into())),
         )
@@ -363,7 +363,7 @@ async fn rejected_publication_is_dead_lettered_after_earlier_outputs_complete() 
     let dlq = InMemorySink::default();
     App::new()
         .subscription(
-            Subscription::new_emitting(
+            Subscription::new(
                 "rejected_publication_is_dead_lettered_after_earlier_outputs_complete",
                 source,
                 sink.clone(),

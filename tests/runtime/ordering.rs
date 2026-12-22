@@ -209,13 +209,13 @@ async fn ack_rejected_because_of_revocation_is_not_a_failure() {
     })
     .with_ordering_key(OrderingKey::new("events", 0))
     .with_revocation(revoked);
-    let sink = InMemorySink::default();
+    let sink = InMemorySink::<i32>::default();
     App::new()
         .subscribe(
             "ack_rejected_because_of_revocation_is_not_a_failure",
             DeliverySource::new([delivery]),
             sink.clone(),
-            |value| async move { Ok(value) },
+            |value: i32| async move { Ok(value) },
         )
         .run()
         .await

@@ -26,7 +26,7 @@ async fn inherits_key_and_headers_for_every_emitted_record() {
     let sink = InMemorySink::default();
     App::new()
         .subscription(
-            Subscription::new_emitting(
+            Subscription::new(
                 "inherits_key_and_headers_for_every_emitted_record",
                 IterSource::new([record()]),
                 sink.clone(),
@@ -85,7 +85,7 @@ async fn disabled_fields_are_not_inherited() {
 async fn value_handlers_inherit_kafka_metadata_by_default() {
     let sink = InMemorySink::<KafkaPublish<_>>::default();
     App::new()
-        .subscription(Subscription::new_emitting(
+        .subscription(Subscription::new(
             "value_handlers_inherit_kafka_metadata_by_default",
             IterSource::new([record()]),
             sink.clone(),

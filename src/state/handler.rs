@@ -39,9 +39,8 @@ pub struct Stateful<St, H> {
 /// are published.
 ///
 /// The result registers like any handler, with
-/// [`App::subscribe`](crate::App::subscribe),
-/// [`Subscription::new`](crate::Subscription::new), or
-/// [`Subscription::new_emitting`](crate::Subscription::new_emitting), and in
+/// [`App::subscribe`](crate::App::subscribe) or
+/// [`Subscription::new`](crate::Subscription::new), and in
 /// the same input and output shapes. A stateful subscription cannot be
 /// [transactional](crate::Subscription::transactional).
 ///
@@ -63,7 +62,7 @@ pub struct Stateful<St, H> {
 ///
 /// let seen = InMemoryState::<bool>::new().key(|word: &String| word.clone());
 /// let words = IterSource::new(["a".to_owned(), "b".to_owned(), "a".to_owned()]);
-/// App::new().subscription(beavers::Subscription::new_emitting(
+/// App::new().subscription(beavers::Subscription::new(
 ///     "first-seen",
 ///     words,
 ///     StdoutSink::<Json<String>>::new(),

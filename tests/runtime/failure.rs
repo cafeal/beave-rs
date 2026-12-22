@@ -22,7 +22,7 @@ async fn reject_goes_to_dlq_before_ack() {
                 "orders",
                 source,
                 InMemorySink::<i32>::default(),
-                |_| async { Err(HandlerError::Reject(BoxError::from("invalid"))) },
+                |_: i32| async { Err::<i32, _>(HandlerError::Reject(BoxError::from("invalid"))) },
             )
             .dead_letter(dlq.clone()),
         )
@@ -50,7 +50,7 @@ async fn rejects_without_dlq_and_fatal_leave_input_unacked() {
                     source,
                     InMemorySink::<i32>::default(),
                     move |_| async move {
-                        Err(if fatal {
+                        Err::<i32, _>(if fatal {
                             HandlerError::Fatal(BoxError::from("fatal"))
                         } else {
                             HandlerError::Reject(BoxError::from("reject"))
@@ -72,13 +72,13 @@ async fn fatal_stops_other_subscription_waiting_for_input() {
             "waiting",
             Waiting,
             InMemorySink::<i32>::default(),
-            |n| async move { Ok(n) },
+            |n: i32| async move { Ok(n) },
         )
         .subscribe(
             "failing",
             IterSource::new([1]),
             InMemorySink::<i32>::default(),
-            |_| async { Err(HandlerError::Fatal(BoxError::from("stop"))) },
+            |_: i32| async { Err::<i32, _>(HandlerError::Fatal(BoxError::from("stop"))) },
         );
     assert!(
         tokio::time::timeout(Duration::from_secs(1), app.run())
@@ -104,7 +104,9 @@ async fn failed_dlq_does_not_ack() {
                     "failed_dlq_does_not_ack",
                     source,
                     InMemorySink::<i32>::default(),
-                    |_| async { Err(HandlerError::Reject(BoxError::from("reject"))) }
+                    |_: i32| async {
+                        Err::<i32, _>(HandlerError::Reject(BoxError::from("reject")))
+                    }
                 )
                 .dead_letter_with(dlq, |dead_letter| Ok(dead_letter.input.unwrap()))
                 .dead_letter_retry(fast())
@@ -120,7 +122,7 @@ async fn failed_dlq_does_not_ack() {
 async fn mapping_failure_does_not_rerun_handler_or_publish() {
     let source = IterSource::new([1]);
     let acks = source.acknowledgements();
-    let sink = InMemorySink::default();
+    let sink = InMemorySink::<i32>::default();
     let calls = Arc::new(AtomicUsize::new(0));
     let counter = calls.clone();
     assert!(
@@ -130,7 +132,7 @@ async fn mapping_failure_does_not_rerun_handler_or_publish() {
                     "mapping_failure_does_not_rerun_handler_or_publish",
                     source,
                     sink.clone(),
-                    move |n| {
+                    move |n: i32| {
                         counter.fetch_add(1, Ordering::SeqCst);
                         async move { Ok(n) }
                     }
@@ -156,7 +158,7 @@ async fn rejected_mapping_publishes_no_output_and_dead_letters_input() {
     let dlq = InMemorySink::default();
     App::new()
         .subscription(
-            Subscription::new_emitting(
+            Subscription::new(
                 "rejected_mapping_publishes_no_output_and_dead_letters_input",
                 source,
                 sink.clone(),
@@ -185,7 +187,7 @@ async fn rejected_mapping_publishes_no_output_and_dead_letters_input() {
 async fn rejected_mapping_without_dlq_leaves_input_unacked() {
     let source = IterSource::new([1]);
     let acks = source.acknowledgements();
-    let sink = InMemorySink::default();
+    let sink = InMemorySink::<i32>::default();
     assert!(
         App::new()
             .subscription(
@@ -193,11 +195,11 @@ async fn rejected_mapping_without_dlq_leaves_input_unacked() {
                     "rejected_mapping_without_dlq_leaves_input_unacked",
                     source,
                     sink.clone(),
-                    |n| async move { Ok(n) }
+                    |n: i32| async move { Ok(n) }
                 )
-                .middleware(MapMetadata::new(|_, _| Err(HandlerError::Reject(
-                    BoxError::from("reject")
-                ))))
+                .middleware(MapMetadata::new(|_, _| Err::<i32, _>(
+                    HandlerError::Reject(BoxError::from("reject"))
+                )))
             )
             .run()
             .await

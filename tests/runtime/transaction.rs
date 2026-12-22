@@ -18,7 +18,7 @@ async fn outputs_and_acknowledgement_commit_in_one_transaction() {
     let sink = Transactions::default();
     App::new()
         .subscription(
-            Subscription::new_emitting("transactions", source, sink.clone(), |n: i32| async move {
+            Subscription::new("transactions", source, sink.clone(), |n: i32| async move {
                 Ok(Emit::Many(vec![n * 10, n * 10 + 1]))
             })
             .transactional(),
@@ -41,7 +41,7 @@ async fn deliveries_without_output_commit_empty_transactions() {
     let dlq = InMemorySink::default();
     App::new()
         .subscription(
-            Subscription::new_emitting("transactions", source, sink.clone(), |n: i32| async move {
+            Subscription::new("transactions", source, sink.clone(), |n: i32| async move {
                 match n {
                     1 => Ok(Emit::None),
                     2 => Err(HandlerError::Reject(BoxError::from("rejected"))),

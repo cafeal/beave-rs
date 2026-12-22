@@ -95,7 +95,7 @@ impl<T, E: Into<BoxError>> Classify<T> for StdResult<T, E> {
 }
 
 /// Async domain transformation. Ordinary async functions and closures implement this.
-/// Use `Emit<T>` as the output with `Subscription::new_emitting` for 0/1/N output.
+/// Return `Emit<T>` for zero, one, or many outputs per input.
 ///
 /// Subscriptions accept a handler whose input is the received record or its value,
 /// and whose output is the sink's type or a plain value; see

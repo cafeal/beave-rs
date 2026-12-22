@@ -2,7 +2,7 @@
 
 ## Handler shapes
 
-`App::subscribe`, `Subscription::new`, and `Subscription::new_emitting` accept
+`App::subscribe` and `Subscription::new` accept
 a handler that takes either the received record or its value, and returns
 either the sink's output type or a plain value. The shape is chosen at compile
 time from the handler's signature:
@@ -31,13 +31,28 @@ App::new()
 | `ByRecord` | the sink's type, such as `KafkaPublish<T>` | returned |
 | `ByValue` | a plain value `U` | the source platform's publish record built from `U`, after the platform's default inheritance |
 
+Either output can be wrapped in `Emit` to publish zero, one, or many outputs
+for one input. The same `subscribe` and `Subscription::new` take such a
+handler; whether the result is one output or an `Emit` is inferred from the
+return type and the sink:
+
+```rust,ignore
+async fn split(order: Order) -> Result<Emit<Item>> {
+    Ok(Emit::Many(order.items))
+}
+
+App::new()
+    .subscribe("enrich", kafka_source, kafka_sink, enrich) // one output
+    .subscribe("split", kafka_source, item_sink, split)    // zero or more outputs
+```
+
 A value output requires the source record to implement `SamePlatform<U>` and
 the sink to accept that platform's publish type, so a Kafka value cannot be
 sent to a Pulsar sink without a record handler and an explicit mapping. The
 runtime registers the platform's default inheritance as the first middleware
 for a value output, so outputs keep the input metadata without the handler
 handling it; further `.middleware(...)` registrations run after it. Every value
-emitted through `new_emitting` inherits from the same input. A publish record
+in an `Emit` inherits from the same input. A publish record
 output carries no received metadata unless middleware maps it.
 
 Kafka uses `KafkaInherit::new()`, Pulsar uses `PulsarInherit::new()`,
@@ -52,7 +67,8 @@ or take the record to handle it.
 The shape is inferred from types, so a closure's parameter must be annotated,
 and a sink whose item type is generic, such as `InMemorySink::default()`, may
 need its item type spelled out when a value and a publish record would both
-fit it. Sources whose item is not a platform record, such as `IterSource<T>`
+fit it, or when a handler returning `Emit<T>` could publish either `T` or the
+whole `Emit<T>`, as in `InMemorySink::<i32>::default()`. Sources whose item is not a platform record, such as `IterSource<T>`
 or `ChannelSource<T>`, accept only record-shaped handlers taking `T`.
 
 A handler can also take per-key state as a second parameter; see
@@ -61,7 +77,7 @@ A handler can also take per-key state as a second parameter; see
 ## Blocking handlers
 
 Wrap a synchronous function with `blocking` to register it wherever an async
-handler is accepted, including `new_emitting` and `forward`:
+handler is accepted, including handlers returning `Emit`:
 
 ```rust,ignore
 fn score(order: Order) -> beavers::Result<Score> {
