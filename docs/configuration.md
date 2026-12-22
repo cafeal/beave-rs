@@ -117,9 +117,9 @@ APP__KAFKA__SASL__PASSWORD=... cargo run
 
 ## Misspelled keys
 
-Settings types reject unknown fields, so `concurency = 8` fails to load with
-``unknown field `concurency`, expected `concurrency` `` instead of being
-ignored. Serde cannot check unknown fields through `#[serde(flatten)]`: nest
+Settings types reject unknown fields, so `concurrent = 8` in place of
+`concurrency = 8` fails to load with ``unknown field `concurrent` `` and the
+list of expected fields, instead of being ignored. Serde cannot check unknown fields through `#[serde(flatten)]`: nest
 settings in a field of their own, such as `orders.subscription`, rather than
 flattening `SubscriptionSettings` into another struct.
 

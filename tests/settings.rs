@@ -96,11 +96,11 @@ fn environment_variables_override_files_and_parse_numbers() {
 
 #[test]
 fn misspelled_keys_fail_to_load() {
-    let error = load::<Subscriptions>("[orders]\nconcurency = 8\n", &[])
+    let error = load::<Subscriptions>("[orders]\nconcurrent = 8\n", &[])
         .err()
         .unwrap()
         .to_string();
-    assert!(error.contains("concurency"), "{error}");
+    assert!(error.contains("concurrent"), "{error}");
 
     let error = load::<Subscriptions>("[orders]\nhandler_retry = { max_attempt = 5 }\n", &[])
         .err()
