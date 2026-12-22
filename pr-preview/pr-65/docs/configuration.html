@@ -58,6 +58,9 @@ with environment variables.</p>
 
 <span class="hljs-section">[orders.sink]</span>
 <span class="hljs-attr">topic</span> = <span class="hljs-string">&quot;invoices&quot;</span>
+
+<span class="hljs-section">[orders.dead_letter]</span>
+<span class="hljs-attr">topic</span> = <span class="hljs-string">&quot;orders-dlq&quot;</span>
 </code></pre><pre><code class="hljs language-rust,ignore"><span class="hljs-keyword">use</span> beavers::{App, Json, Subscription, SubscriptionSettings};
 <span class="hljs-keyword">use</span> beavers::adapters::kafka::{Kafka, KafkaSettings, KafkaSinkSettings, KafkaSourceSettings};
 <span class="hljs-keyword">use</span> serde::Deserialize;
@@ -73,6 +76,7 @@ with environment variables.</p>
     subscription: SubscriptionSettings,
     source: KafkaSourceSettings,
     sink: KafkaSinkSettings,
+    dead_letter: KafkaSinkSettings,
 }
 
 <span class="hljs-keyword">let</span> <span class="hljs-variable">settings</span>: Settings = config::Config::<span class="hljs-title function_ invoke__">builder</span>()
@@ -90,7 +94,8 @@ App::<span class="hljs-title function_ invoke__">new</span>()
             kafka.sink_from::&lt;Json&lt;Invoice&gt;&gt;(settings.orders.sink),
             invoice,
         )
-        .<span class="hljs-title function_ invoke__">settings</span>(settings.orders.subscription),
+        .<span class="hljs-title function_ invoke__">settings</span>(settings.orders.subscription)
+        .<span class="hljs-title function_ invoke__">dead_letter</span>(kafka.<span class="hljs-title function_ invoke__">dead_letter_sink_from</span>(settings.orders.dead_letter)),
     )
     .<span class="hljs-title function_ invoke__">run</span>()
     .<span class="hljs-keyword">await</span>?;
@@ -105,6 +110,11 @@ fail to bind.</li>
 <li>A handle builds sources and sinks from settings with <code>source_from</code> and
 <code>sink_from</code>, the settings counterparts of <code>source</code> and <code>sink</code>. They decode
 and encode with the codec&#39;s default value, named by the type parameter.</li>
+<li>A handle builds a dead-letter sink from sink settings with
+<code>dead_letter_sink_from</code>. It publishes each dead letter in its original form
+with failure details, as described in
+<a href="runtime/errors.html#forwarding-dead-letters-to-a-broker-topic">forwarding dead letters</a>,
+and goes to <code>Subscription::dead_letter</code>.</li>
 <li><code>Subscription::settings</code> applies <code>SubscriptionSettings</code>.</li>
 <li>The settings call the builder methods of the same names, so each field
 behaves and validates like its builder method. Builder methods called after
@@ -112,8 +122,8 @@ the settings override them.</li>
 <li>Only the fields that name what to connect to are required, such as Kafka&#39;s
 <code>brokers</code>, a source&#39;s <code>group</code> and <code>topics</code>, or a sink&#39;s <code>topic</code>. A missing
 optional field keeps the builder&#39;s default.</li>
-<li>Settings that hold Rust values stay in code: a subscription&#39;s distribution,
-middleware, and dead-letter sink, and a codec value that is not its type&#39;s
+<li>Settings that hold Rust values stay in code: a subscription&#39;s distribution
+and middleware, and a codec value that is not its type&#39;s
 default.</li>
 </ul>
 <h2 id="contradicting-settings">Contradicting settings</h2>
@@ -726,7 +736,7 @@ describes it in full.</p>
 </tr>
 </tbody></table>
 <h4 id="kafkasinksettings"><code>KafkaSinkSettings</code></h4>
-<p>Built with <code>Kafka::sink_from</code>.</p>
+<p>Built with <code>Kafka::sink_from</code>, or <code>Kafka::dead_letter_sink_from</code> for a dead-letter sink.</p>
 <table>
 <thead>
 <tr>
@@ -932,7 +942,7 @@ describes it in full.</p>
 </tr>
 </tbody></table>
 <h4 id="pulsarsinksettings"><code>PulsarSinkSettings</code></h4>
-<p>Built with <code>Pulsar::sink_from</code>.</p>
+<p>Built with <code>Pulsar::sink_from</code>, or <code>Pulsar::dead_letter_sink_from</code> for a dead-letter sink.</p>
 <table>
 <thead>
 <tr>
@@ -1056,7 +1066,7 @@ describes it in full.</p>
 </tr>
 </tbody></table>
 <h4 id="rabbitmqsinksettings"><code>RabbitMqSinkSettings</code></h4>
-<p>Built with <code>RabbitMq::sink_from</code>.</p>
+<p>Built with <code>RabbitMq::sink_from</code>, or <code>RabbitMq::dead_letter_sink_from</code> for a dead-letter sink.</p>
 <table>
 <thead>
 <tr>
@@ -1195,7 +1205,7 @@ default region and credential chains apply.</p>
 </tr>
 </tbody></table>
 <h4 id="sqssinksettings"><code>SqsSinkSettings</code></h4>
-<p>Built with <code>Sqs::sink_from</code>.</p>
+<p>Built with <code>Sqs::sink_from</code>, or <code>Sqs::dead_letter_sink_from</code> for a dead-letter sink.</p>
 <table>
 <thead>
 <tr>
@@ -1299,7 +1309,7 @@ Application Default Credentials and the global endpoint apply.</p>
 </tr>
 </tbody></table>
 <h4 id="pubsubsinksettings"><code>PubSubSinkSettings</code></h4>
-<p>Built with <code>PubSub::sink_from</code>.</p>
+<p>Built with <code>PubSub::sink_from</code>, or <code>PubSub::dead_letter_sink_from</code> for a dead-letter sink.</p>
 <table>
 <thead>
 <tr>
@@ -1403,7 +1413,7 @@ Application Default Credentials and the global endpoint apply.</p>
 </tr>
 </tbody></table>
 <h4 id="servicebussinksettings"><code>ServiceBusSinkSettings</code></h4>
-<p>Built with <code>ServiceBus::sink_from</code>.</p>
+<p>Built with <code>ServiceBus::sink_from</code>, or <code>ServiceBus::dead_letter_sink_from</code> for a dead-letter sink.</p>
 <table>
 <thead>
 <tr>

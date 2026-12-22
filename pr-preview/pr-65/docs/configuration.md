@@ -34,6 +34,9 @@ auto_offset_reset = "earliest"
 
 [orders.sink]
 topic = "invoices"
+
+[orders.dead_letter]
+topic = "orders-dlq"
 ```
 
 ```rust,ignore
@@ -52,6 +55,7 @@ struct Orders {
     subscription: SubscriptionSettings,
     source: KafkaSourceSettings,
     sink: KafkaSinkSettings,
+    dead_letter: KafkaSinkSettings,
 }
 
 let settings: Settings = config::Config::builder()
@@ -69,7 +73,8 @@ App::new()
             kafka.sink_from::<Json<Invoice>>(settings.orders.sink),
             invoice,
         )
-        .settings(settings.orders.subscription),
+        .settings(settings.orders.subscription)
+        .dead_letter(kafka.dead_letter_sink_from(settings.orders.dead_letter)),
     )
     .run()
     .await?;
@@ -90,6 +95,11 @@ APP__KAFKA__SASL__PASSWORD=... cargo run
 - A handle builds sources and sinks from settings with `source_from` and
   `sink_from`, the settings counterparts of `source` and `sink`. They decode
   and encode with the codec's default value, named by the type parameter.
+- A handle builds a dead-letter sink from sink settings with
+  `dead_letter_sink_from`. It publishes each dead letter in its original form
+  with failure details, as described in
+  [forwarding dead letters](runtime/errors.md#forwarding-dead-letters-to-a-broker-topic),
+  and goes to `Subscription::dead_letter`.
 - `Subscription::settings` applies `SubscriptionSettings`.
 - The settings call the builder methods of the same names, so each field
   behaves and validates like its builder method. Builder methods called after
@@ -97,8 +107,8 @@ APP__KAFKA__SASL__PASSWORD=... cargo run
 - Only the fields that name what to connect to are required, such as Kafka's
   `brokers`, a source's `group` and `topics`, or a sink's `topic`. A missing
   optional field keeps the builder's default.
-- Settings that hold Rust values stay in code: a subscription's distribution,
-  middleware, and dead-letter sink, and a codec value that is not its type's
+- Settings that hold Rust values stay in code: a subscription's distribution
+  and middleware, and a codec value that is not its type's
   default.
 
 ## Contradicting settings
@@ -300,7 +310,7 @@ Built with `Kafka::source_from`.
 
 #### `KafkaSinkSettings`
 
-Built with `Kafka::sink_from`.
+Built with `Kafka::sink_from`, or `Kafka::dead_letter_sink_from` for a dead-letter sink.
 
 | Key | Type | Default | Description | Reference |
 |---|---|---|---|---|
@@ -357,7 +367,7 @@ Built with `Pulsar::source_from`.
 
 #### `PulsarSinkSettings`
 
-Built with `Pulsar::sink_from`.
+Built with `Pulsar::sink_from`, or `Pulsar::dead_letter_sink_from` for a dead-letter sink.
 
 | Key | Type | Default | Description | Reference |
 |---|---|---|---|---|
@@ -392,7 +402,7 @@ Built with `RabbitMq::source_from`.
 
 #### `RabbitMqSinkSettings`
 
-Built with `RabbitMq::sink_from`.
+Built with `RabbitMq::sink_from`, or `RabbitMq::dead_letter_sink_from` for a dead-letter sink.
 
 | Key | Type | Default | Description | Reference |
 |---|---|---|---|---|
@@ -430,7 +440,7 @@ Built with `Sqs::source_from`.
 
 #### `SqsSinkSettings`
 
-Built with `Sqs::sink_from`.
+Built with `Sqs::sink_from`, or `Sqs::dead_letter_sink_from` for a dead-letter sink.
 
 | Key | Type | Default | Description | Reference |
 |---|---|---|---|---|
@@ -463,7 +473,7 @@ Built with `PubSub::source_from`.
 
 #### `PubSubSinkSettings`
 
-Built with `PubSub::sink_from`.
+Built with `PubSub::sink_from`, or `PubSub::dead_letter_sink_from` for a dead-letter sink.
 
 | Key | Type | Default | Description | Reference |
 |---|---|---|---|---|
@@ -496,7 +506,7 @@ Built with `ServiceBus::source_from`.
 
 #### `ServiceBusSinkSettings`
 
-Built with `ServiceBus::sink_from`.
+Built with `ServiceBus::sink_from`, or `ServiceBus::dead_letter_sink_from` for a dead-letter sink.
 
 | Key | Type | Default | Description | Reference |
 |---|---|---|---|---|
