@@ -48,7 +48,7 @@ App::new()
 ```
 
 Every subscription has a required name, passed as the first argument of
-`Subscription::new`, `Subscription::new_emitting`, and `App::subscribe`. The name appears in subscription errors, dead letters, spans,
+`Subscription::new` and `App::subscribe`. The name appears in subscription errors, dead letters, spans,
 and metric labels, so it must be non-empty and unique within an `App`; an empty
 or duplicate name fails validation before any subscription starts.
 
@@ -202,8 +202,9 @@ acknowledgement semantics.
 receive → decode → pre_handler → handler → post_handler → prepare all outputs → submit → complete → ACK
 ```
 
-Use `Subscription::new_emitting` to register a handler returning
-`Result<Emit<T>>`. `Emit::None` emits nothing, `One` emits one value, and `Many`
+A handler returning `Result<Emit<T>>` registers with the same
+`Subscription::new` or `App::subscribe`; whether its result is one output or an
+`Emit` is inferred from its return type and the sink. `Emit::None` emits nothing, `One` emits one value, and `Many`
 emits several. A regular `Vec<T>` remains a single payload. With `Many`, outputs
 are published sequentially and the input is acknowledged only after all succeed.
 With no outputs, successful processing can proceed directly to ACK.

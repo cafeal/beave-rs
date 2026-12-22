@@ -29,7 +29,7 @@
     <main class="doc">
 <h1 id="handlers">Handlers</h1>
 <h2 id="handler-shapes">Handler shapes</h2>
-<p><code>App::subscribe</code>, <code>Subscription::new</code>, and <code>Subscription::new_emitting</code> accept
+<p><code>App::subscribe</code> and <code>Subscription::new</code> accept
 a handler that takes either the received record or its value, and returns
 either the sink&#39;s output type or a plain value. The shape is chosen at compile
 time from the handler&#39;s signature:</p>
@@ -82,13 +82,24 @@ App::<span class="hljs-title function_ invoke__">new</span>()
 <td>the source platform&#39;s publish record built from <code>U</code>, after the platform&#39;s default inheritance</td>
 </tr>
 </tbody></table>
-<p>A value output requires the source record to implement <code>SamePlatform&lt;U&gt;</code> and
+<p>Either output can be wrapped in <code>Emit</code> to publish zero, one, or many outputs
+for one input. The same <code>subscribe</code> and <code>Subscription::new</code> take such a
+handler; whether the result is one output or an <code>Emit</code> is inferred from the
+return type and the sink:</p>
+<pre><code class="hljs language-rust,ignore"><span class="hljs-keyword">async</span> <span class="hljs-keyword">fn</span> <span class="hljs-title function_">split</span>(order: Order) <span class="hljs-punctuation">-&gt;</span> <span class="hljs-type">Result</span>&lt;Emit&lt;Item&gt;&gt; {
+    <span class="hljs-title function_ invoke__">Ok</span>(Emit::<span class="hljs-title function_ invoke__">Many</span>(order.items))
+}
+
+App::<span class="hljs-title function_ invoke__">new</span>()
+    .<span class="hljs-title function_ invoke__">subscribe</span>(<span class="hljs-string">&quot;enrich&quot;</span>, kafka_source, kafka_sink, enrich) <span class="hljs-comment">// one output</span>
+    .<span class="hljs-title function_ invoke__">subscribe</span>(<span class="hljs-string">&quot;split&quot;</span>, kafka_source, item_sink, split)    <span class="hljs-comment">// zero or more outputs</span>
+</code></pre><p>A value output requires the source record to implement <code>SamePlatform&lt;U&gt;</code> and
 the sink to accept that platform&#39;s publish type, so a Kafka value cannot be
 sent to a Pulsar sink without a record handler and an explicit mapping. The
 runtime registers the platform&#39;s default inheritance as the first middleware
 for a value output, so outputs keep the input metadata without the handler
 handling it; further <code>.middleware(...)</code> registrations run after it. Every value
-emitted through <code>new_emitting</code> inherits from the same input. A publish record
+in an <code>Emit</code> inherits from the same input. A publish record
 output carries no received metadata unless middleware maps it.</p>
 <p>Kafka uses <code>KafkaInherit::new()</code>, Pulsar uses <code>PulsarInherit::new()</code>,
 RabbitMQ uses <code>RabbitMqInherit::new()</code>, SQS uses <code>SqsInherit::new()</code>,
@@ -101,13 +112,14 @@ or take the record to handle it.</p>
 <p>The shape is inferred from types, so a closure&#39;s parameter must be annotated,
 and a sink whose item type is generic, such as <code>InMemorySink::default()</code>, may
 need its item type spelled out when a value and a publish record would both
-fit it. Sources whose item is not a platform record, such as <code>IterSource&lt;T&gt;</code>
+fit it, or when a handler returning <code>Emit&lt;T&gt;</code> could publish either <code>T</code> or the
+whole <code>Emit&lt;T&gt;</code>, as in <code>InMemorySink::&lt;i32&gt;::default()</code>. Sources whose item is not a platform record, such as <code>IterSource&lt;T&gt;</code>
 or <code>ChannelSource&lt;T&gt;</code>, accept only record-shaped handlers taking <code>T</code>.</p>
 <p>A handler can also take per-key state as a second parameter; see
 <a href="state.html">state</a>.</p>
 <h2 id="blocking-handlers">Blocking handlers</h2>
 <p>Wrap a synchronous function with <code>blocking</code> to register it wherever an async
-handler is accepted, including <code>new_emitting</code> and <code>forward</code>:</p>
+handler is accepted, including handlers returning <code>Emit</code>:</p>
 <pre><code class="hljs language-rust,ignore"><span class="hljs-keyword">fn</span> <span class="hljs-title function_">score</span>(order: Order) <span class="hljs-punctuation">-&gt;</span> beavers::<span class="hljs-type">Result</span>&lt;Score&gt; {
     <span class="hljs-title function_ invoke__">Ok</span>(model.<span class="hljs-title function_ invoke__">predict</span>(&amp;order))
 }
