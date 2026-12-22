@@ -246,6 +246,32 @@ like a number or a boolean before the settings type sees it, and a string
 field does not get the original text back: a password of <code>007</code> arrives as
 <code>7</code>, <code>1e5</code> as <code>100000</code>, <code>1.50</code> as <code>1.5</code>, and <code>TRUE</code> as <code>true</code>, with no
 error.</p>
+<p>A few settings cannot come from environment variables; write them in the
+file:</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Why not</th>
+<th>Instead</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Kafka <code>properties</code>, <code>producer.properties</code>, and a source&#39;s <code>properties</code></td>
+<td>librdkafka names such as <code>fetch.min.bytes</code> contain <code>.</code>, which the <code>config</code> crate reads as nesting, and loading fails</td>
+<td>The file. Common properties have keys of their own, such as <code>fetch_min_bytes</code></td>
+</tr>
+<tr>
+<td>HTTP <code>headers</code></td>
+<td>Header names such as <code>X-Api-Key</code> contain <code>-</code>, which an environment variable name cannot hold</td>
+<td>The file. Credentials have <code>bearer_token</code> and <code>basic_auth</code>, which the environment can set</td>
+</tr>
+<tr>
+<td>An empty table: Kafka <code>tls = {}</code>, Pulsar <code>batching = {}</code></td>
+<td>An environment variable cannot hold an empty table</td>
+<td>Set one key inside it or a key that implies it: <code>APP__KAFKA__SECURITY_PROTOCOL=ssl</code> connects over TLS with the system&#39;s CA certificates, and <code>APP__SINK__BATCHING__MAX_MESSAGES=1000</code> enables batching with the other limits at their defaults</td>
+</tr>
+</tbody></table>
 <h2 id="settings-reference">Settings reference</h2>
 <p>Every settings type is listed in the same form. <strong>Key</strong> is the field name in
 the file. <strong>Type</strong> is string, integer, boolean, duration, list of strings,

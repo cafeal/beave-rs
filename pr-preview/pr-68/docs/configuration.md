@@ -190,6 +190,15 @@ field does not get the original text back: a password of `007` arrives as
 `7`, `1e5` as `100000`, `1.50` as `1.5`, and `TRUE` as `true`, with no
 error.
 
+A few settings cannot come from environment variables; write them in the
+file:
+
+| Setting | Why not | Instead |
+|---|---|---|
+| Kafka `properties`, `producer.properties`, and a source's `properties` | librdkafka names such as `fetch.min.bytes` contain `.`, which the `config` crate reads as nesting, and loading fails | The file. Common properties have keys of their own, such as `fetch_min_bytes` |
+| HTTP `headers` | Header names such as `X-Api-Key` contain `-`, which an environment variable name cannot hold | The file. Credentials have `bearer_token` and `basic_auth`, which the environment can set |
+| An empty table: Kafka `tls = {}`, Pulsar `batching = {}` | An environment variable cannot hold an empty table | Set one key inside it or a key that implies it: `APP__KAFKA__SECURITY_PROTOCOL=ssl` connects over TLS with the system's CA certificates, and `APP__SINK__BATCHING__MAX_MESSAGES=1000` enables batching with the other limits at their defaults |
+
 ## Settings reference
 
 Every settings type is listed in the same form. **Key** is the field name in
