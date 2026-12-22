@@ -34,12 +34,12 @@ pub struct ByRecord;
 #[derive(Debug)]
 pub struct ByValue;
 
-/// Output cardinality of [`Subscription::new`]: each handler result is one output.
+/// Output cardinality marker for a handler whose result is one output.
 #[derive(Debug)]
 pub struct One;
 
-/// Output cardinality of [`Subscription::new_emitting`]: the handler returns
-/// [`Emit`] with zero, one, or many outputs.
+/// Output cardinality marker for a handler that returns [`Emit`] with zero,
+/// one, or many outputs.
 #[derive(Debug)]
 pub struct Many;
 
@@ -80,7 +80,8 @@ impl<T: Send + Sync + 'static> Cardinality<Emit<T>> for Many {
 /// input and output fit one of the shapes selected by the marker
 /// `M = (In, Out, C, St)`. `In` and `Out` are [`ByRecord`] or [`ByValue`] and
 /// are inferred from the handler's signature; `C` is [`One`] or [`Many`] and
-/// is fixed by the constructor; `St` is [`Stateless`] or [`WithState`]. For a
+/// is inferred from its return type and the sink; `St` is [`Stateless`] or
+/// [`WithState`]. For a
 /// Kafka source and sink:
 ///
 /// | Handler | `In` | `Out` |
@@ -90,6 +91,10 @@ impl<T: Send + Sync + 'static> Cardinality<Emit<T>> for Many {
 /// | `async fn(String) -> Result<KafkaPublish<String>>` | `ByValue` | `ByRecord` |
 /// | `async fn(KafkaRecord<String>) -> Result<KafkaPublish<String>>` | `ByRecord` | `ByRecord` |
 ///
+/// Any of these outputs may also be wrapped in [`Emit`], as in
+/// `async fn(String) -> Result<Emit<String>>`, to publish zero, one, or many
+/// outputs per delivery; `C` is then [`Many`].
+///
 /// A stateful handler takes its state as a second parameter, as in
 /// `async fn(String, State<u64>) -> Result<String>`, and the input and output
 /// shapes are chosen the same way. Its store's key must suit the source: the
@@ -98,11 +103,14 @@ impl<T: Send + Sync + 'static> Cardinality<Emit<T>> for Many {
 ///
 /// A handler whose shape the source or sink does not support fails to
 /// compile. Closures need their parameter type annotated, because the shape is
-/// chosen from it.
+/// chosen from it. A sink whose type is not otherwise fixed, such as
+/// `InMemorySink::default()`, may need it written out, as in
+/// `InMemorySink::<i32>::default()`, because a handler returning `Emit<T>`
+/// could otherwise publish either `T` or the whole `Emit<T>`.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` cannot handle the deliveries of `{S}` for `{K}`",
     label = "this handler's input or output does not match the source or sink",
-    note = "a handler takes the source's record or its value, and returns the sink's publish type or a plain value",
+    note = "a handler takes the source's record or its value, and returns the sink's publish type or a plain value, or an `Emit` of either",
     note = "a stateful handler keeps its state per message key by default, which sources without message keys lack; choose a state key with `.key(|input| ..)`"
 )]
 pub trait IntoHandler<S: Source, K, M>: Send + Sync + 'static {
@@ -121,292 +129,340 @@ pub trait IntoHandler<S: Source, K, M>: Send + Sync + 'static {
     ) -> Subscription<S, K, Self::Output, Self::Keying>;
 }
 
-impl<S, K, H, C> IntoHandler<S, K, (ByRecord, ByRecord, C, Stateless)> for H
-where
-    S: Source,
-    H: Handler<SourceItem<S>>,
-    C: Cardinality<H::Output>,
-    K: Sink<C::Item>,
-{
-    type Output = C::Item;
-    type Keying = Unkeyed;
+/// Implements [`IntoHandler`] for each input, output, and state shape with
+/// the cardinality `$c`.
+///
+/// Each cardinality gets its own impls, rather than one impl generic over it,
+/// so that the compiler can choose [`One`] or [`Many`] from the handler's
+/// output and the sink alone.
+macro_rules! into_handler_impls {
+    ($c:ty) => {
+        impl<S, K, H> IntoHandler<S, K, (ByRecord, ByRecord, $c, Stateless)> for H
+        where
+            S: Source,
+            H: Handler<SourceItem<S>>,
+            $c: Cardinality<H::Output>,
+            K: Sink<<$c as Cardinality<H::Output>>::Item>,
+        {
+            type Output = <$c as Cardinality<H::Output>>::Item;
+            type Keying = Unkeyed;
 
-    fn into_subscription(
-        self,
-        name: String,
-        source: S,
-        sink: K,
-    ) -> Subscription<S, K, C::Item, Unkeyed> {
-        let handler = Arc::new(self);
-        Subscription::with_handler(
-            name,
-            source,
-            sink,
-            false,
-            Arc::new(move |input, _| {
-                let handler = handler.clone();
-                Box::pin(async move {
-                    let result = handler.handle(input).await?;
-                    Ok(Outcome::stateless(C::emit(result)))
-                })
-            }),
-        )
-    }
-}
-
-impl<S, K, H, C> IntoHandler<S, K, (ByValue, ByRecord, C, Stateless)> for H
-where
-    S: Source,
-    SourceItem<S>: ValueRecord,
-    H: Handler<<SourceItem<S> as ValueRecord>::Value>,
-    C: Cardinality<H::Output>,
-    K: Sink<C::Item>,
-{
-    type Output = C::Item;
-    type Keying = Unkeyed;
-
-    fn into_subscription(
-        self,
-        name: String,
-        source: S,
-        sink: K,
-    ) -> Subscription<S, K, C::Item, Unkeyed> {
-        let handler = Arc::new(self);
-        Subscription::with_handler(
-            name,
-            source,
-            sink,
-            false,
-            Arc::new(move |record: SourceItem<S>, _| {
-                let handler = handler.clone();
-                Box::pin(async move {
-                    let result = handler.handle(record.value()?).await?;
-                    Ok(Outcome::stateless(C::emit(result)))
-                })
-            }),
-        )
-    }
-}
-
-impl<S, K, H, C> IntoHandler<S, K, (ByRecord, ByValue, C, Stateless)> for H
-where
-    S: Source,
-    H: Handler<SourceItem<S>>,
-    C: Cardinality<H::Output>,
-    SourceItem<S>: SamePlatform<C::Item>,
-    K: Sink<<SourceItem<S> as SamePlatform<C::Item>>::Publish>,
-{
-    type Output = <SourceItem<S> as SamePlatform<C::Item>>::Publish;
-    type Keying = Unkeyed;
-
-    fn into_subscription(
-        self,
-        name: String,
-        source: S,
-        sink: K,
-    ) -> Subscription<S, K, Self::Output, Unkeyed> {
-        let handler = Arc::new(self);
-        Subscription::with_handler(
-            name,
-            source,
-            sink,
-            false,
-            Arc::new(move |input, _| {
-                let handler = handler.clone();
-                Box::pin(async move {
-                    let result = handler.handle(input).await?;
-                    Ok(Outcome::stateless(publish::<S, _>(C::emit(result))))
-                })
-            }),
-        )
-        .middleware(<SourceItem<S> as SamePlatform<C::Item>>::Inherit::default())
-    }
-}
-
-impl<S, K, H, C> IntoHandler<S, K, (ByValue, ByValue, C, Stateless)> for H
-where
-    S: Source,
-    H: Handler<<SourceItem<S> as ValueRecord>::Value>,
-    C: Cardinality<H::Output>,
-    SourceItem<S>: SamePlatform<C::Item>,
-    K: Sink<<SourceItem<S> as SamePlatform<C::Item>>::Publish>,
-{
-    type Output = <SourceItem<S> as SamePlatform<C::Item>>::Publish;
-    type Keying = Unkeyed;
-
-    fn into_subscription(
-        self,
-        name: String,
-        source: S,
-        sink: K,
-    ) -> Subscription<S, K, Self::Output, Unkeyed> {
-        let handler = Arc::new(self);
-        Subscription::with_handler(
-            name,
-            source,
-            sink,
-            false,
-            Arc::new(move |record: SourceItem<S>, _| {
-                let handler = handler.clone();
-                Box::pin(async move {
-                    let result = handler.handle(record.value()?).await?;
-                    Ok(Outcome::stateless(publish::<S, _>(C::emit(result))))
-                })
-            }),
-        )
-        .middleware(<SourceItem<S> as SamePlatform<C::Item>>::Inherit::default())
-    }
-}
-
-impl<S, K, St, H, C> IntoHandler<S, K, (ByRecord, ByRecord, C, WithState)> for Stateful<St, H>
-where
-    S: Source,
-    St: StateStore<SourceItem<S>, S::Message>,
-    St::Keying: KeyOf<St, SourceItem<S>, S::Message>,
-    H: StatefulHandler<SourceItem<S>, St::State>,
-    C: Cardinality<H::Output>,
-    K: Sink<C::Item>,
-{
-    type Output = C::Item;
-    type Keying = St::Keying;
-
-    fn into_subscription(
-        self,
-        name: String,
-        source: S,
-        sink: K,
-    ) -> Subscription<S, K, C::Item, St::Keying> {
-        let stateful = Arc::new(self);
-        let distributor = by_record_key::<S, _, _>(&stateful, &name);
-        Subscription::with_handler(
-            name,
-            source,
-            sink,
-            true,
-            Arc::new(move |input, context| {
-                Box::pin(run_stateful(stateful.clone(), input, context, C::emit))
-            }),
-        )
-        .distribute_by(distributor)
-    }
-}
-
-impl<S, K, St, H, C> IntoHandler<S, K, (ByValue, ByRecord, C, WithState)> for Stateful<St, H>
-where
-    S: Source,
-    SourceItem<S>: ValueRecord,
-    <SourceItem<S> as ValueRecord>::Value: Sync,
-    St: StateStore<<SourceItem<S> as ValueRecord>::Value, S::Message>,
-    St::Keying: KeyOf<St, <SourceItem<S> as ValueRecord>::Value, S::Message>,
-    H: StatefulHandler<<SourceItem<S> as ValueRecord>::Value, St::State>,
-    C: Cardinality<H::Output>,
-    K: Sink<C::Item>,
-{
-    type Output = C::Item;
-    type Keying = St::Keying;
-
-    fn into_subscription(
-        self,
-        name: String,
-        source: S,
-        sink: K,
-    ) -> Subscription<S, K, C::Item, St::Keying> {
-        let stateful = Arc::new(self);
-        let distributor = by_value_key::<S, _, _>(&stateful, &name);
-        Subscription::with_handler(
-            name,
-            source,
-            sink,
-            true,
-            Arc::new(move |record: SourceItem<S>, context| {
-                let stateful = stateful.clone();
-                Box::pin(
-                    async move { run_stateful(stateful, record.value()?, context, C::emit).await },
+            fn into_subscription(
+                self,
+                name: String,
+                source: S,
+                sink: K,
+            ) -> Subscription<S, K, <$c as Cardinality<H::Output>>::Item, Unkeyed> {
+                let handler = Arc::new(self);
+                Subscription::with_handler(
+                    name,
+                    source,
+                    sink,
+                    false,
+                    Arc::new(move |input, _| {
+                        let handler = handler.clone();
+                        Box::pin(async move {
+                            let result = handler.handle(input).await?;
+                            Ok(Outcome::stateless(<$c as Cardinality<H::Output>>::emit(
+                                result,
+                            )))
+                        })
+                    }),
                 )
-            }),
-        )
-        .distribute_by(distributor)
-    }
+            }
+        }
+
+        impl<S, K, H> IntoHandler<S, K, (ByValue, ByRecord, $c, Stateless)> for H
+        where
+            S: Source,
+            SourceItem<S>: ValueRecord,
+            H: Handler<<SourceItem<S> as ValueRecord>::Value>,
+            $c: Cardinality<H::Output>,
+            K: Sink<<$c as Cardinality<H::Output>>::Item>,
+        {
+            type Output = <$c as Cardinality<H::Output>>::Item;
+            type Keying = Unkeyed;
+
+            fn into_subscription(
+                self,
+                name: String,
+                source: S,
+                sink: K,
+            ) -> Subscription<S, K, <$c as Cardinality<H::Output>>::Item, Unkeyed> {
+                let handler = Arc::new(self);
+                Subscription::with_handler(
+                    name,
+                    source,
+                    sink,
+                    false,
+                    Arc::new(move |record: SourceItem<S>, _| {
+                        let handler = handler.clone();
+                        Box::pin(async move {
+                            let result = handler.handle(record.value()?).await?;
+                            Ok(Outcome::stateless(<$c as Cardinality<H::Output>>::emit(
+                                result,
+                            )))
+                        })
+                    }),
+                )
+            }
+        }
+
+        impl<S, K, H> IntoHandler<S, K, (ByRecord, ByValue, $c, Stateless)> for H
+        where
+            S: Source,
+            H: Handler<SourceItem<S>>,
+            $c: Cardinality<H::Output>,
+            SourceItem<S>: SamePlatform<<$c as Cardinality<H::Output>>::Item>,
+            K: Sink<<SourceItem<S> as SamePlatform<<$c as Cardinality<H::Output>>::Item>>::Publish>,
+        {
+            type Output =
+                <SourceItem<S> as SamePlatform<<$c as Cardinality<H::Output>>::Item>>::Publish;
+            type Keying = Unkeyed;
+
+            fn into_subscription(
+                self,
+                name: String,
+                source: S,
+                sink: K,
+            ) -> Subscription<S, K, Self::Output, Unkeyed> {
+                let handler = Arc::new(self);
+                Subscription::with_handler(
+                    name,
+                    source,
+                    sink,
+                    false,
+                    Arc::new(move |input, _| {
+                        let handler = handler.clone();
+                        Box::pin(async move {
+                            let result = handler.handle(input).await?;
+                            Ok(Outcome::stateless(publish::<S, _>(<$c as Cardinality<
+                                H::Output,
+                            >>::emit(
+                                result
+                            ))))
+                        })
+                    }),
+                )
+                .middleware(<SourceItem<S> as SamePlatform<
+                    <$c as Cardinality<H::Output>>::Item,
+                >>::Inherit::default())
+            }
+        }
+
+        impl<S, K, H> IntoHandler<S, K, (ByValue, ByValue, $c, Stateless)> for H
+        where
+            S: Source,
+            H: Handler<<SourceItem<S> as ValueRecord>::Value>,
+            $c: Cardinality<H::Output>,
+            SourceItem<S>: SamePlatform<<$c as Cardinality<H::Output>>::Item>,
+            K: Sink<<SourceItem<S> as SamePlatform<<$c as Cardinality<H::Output>>::Item>>::Publish>,
+        {
+            type Output =
+                <SourceItem<S> as SamePlatform<<$c as Cardinality<H::Output>>::Item>>::Publish;
+            type Keying = Unkeyed;
+
+            fn into_subscription(
+                self,
+                name: String,
+                source: S,
+                sink: K,
+            ) -> Subscription<S, K, Self::Output, Unkeyed> {
+                let handler = Arc::new(self);
+                Subscription::with_handler(
+                    name,
+                    source,
+                    sink,
+                    false,
+                    Arc::new(move |record: SourceItem<S>, _| {
+                        let handler = handler.clone();
+                        Box::pin(async move {
+                            let result = handler.handle(record.value()?).await?;
+                            Ok(Outcome::stateless(publish::<S, _>(<$c as Cardinality<
+                                H::Output,
+                            >>::emit(
+                                result
+                            ))))
+                        })
+                    }),
+                )
+                .middleware(<SourceItem<S> as SamePlatform<
+                    <$c as Cardinality<H::Output>>::Item,
+                >>::Inherit::default())
+            }
+        }
+
+        impl<S, K, St, H> IntoHandler<S, K, (ByRecord, ByRecord, $c, WithState)> for Stateful<St, H>
+        where
+            S: Source,
+            St: StateStore<SourceItem<S>, S::Message>,
+            St::Keying: KeyOf<St, SourceItem<S>, S::Message>,
+            H: StatefulHandler<SourceItem<S>, St::State>,
+            $c: Cardinality<H::Output>,
+            K: Sink<<$c as Cardinality<H::Output>>::Item>,
+        {
+            type Output = <$c as Cardinality<H::Output>>::Item;
+            type Keying = St::Keying;
+
+            fn into_subscription(
+                self,
+                name: String,
+                source: S,
+                sink: K,
+            ) -> Subscription<S, K, <$c as Cardinality<H::Output>>::Item, St::Keying> {
+                let stateful = Arc::new(self);
+                let distributor = by_record_key::<S, _, _>(&stateful, &name);
+                Subscription::with_handler(
+                    name,
+                    source,
+                    sink,
+                    true,
+                    Arc::new(move |input, context| {
+                        Box::pin(run_stateful(
+                            stateful.clone(),
+                            input,
+                            context,
+                            <$c as Cardinality<H::Output>>::emit,
+                        ))
+                    }),
+                )
+                .distribute_by(distributor)
+            }
+        }
+
+        impl<S, K, St, H> IntoHandler<S, K, (ByValue, ByRecord, $c, WithState)> for Stateful<St, H>
+        where
+            S: Source,
+            SourceItem<S>: ValueRecord,
+            <SourceItem<S> as ValueRecord>::Value: Sync,
+            St: StateStore<<SourceItem<S> as ValueRecord>::Value, S::Message>,
+            St::Keying: KeyOf<St, <SourceItem<S> as ValueRecord>::Value, S::Message>,
+            H: StatefulHandler<<SourceItem<S> as ValueRecord>::Value, St::State>,
+            $c: Cardinality<H::Output>,
+            K: Sink<<$c as Cardinality<H::Output>>::Item>,
+        {
+            type Output = <$c as Cardinality<H::Output>>::Item;
+            type Keying = St::Keying;
+
+            fn into_subscription(
+                self,
+                name: String,
+                source: S,
+                sink: K,
+            ) -> Subscription<S, K, <$c as Cardinality<H::Output>>::Item, St::Keying> {
+                let stateful = Arc::new(self);
+                let distributor = by_value_key::<S, _, _>(&stateful, &name);
+                Subscription::with_handler(
+                    name,
+                    source,
+                    sink,
+                    true,
+                    Arc::new(move |record: SourceItem<S>, context| {
+                        let stateful = stateful.clone();
+                        Box::pin(async move {
+                            run_stateful(
+                                stateful,
+                                record.value()?,
+                                context,
+                                <$c as Cardinality<H::Output>>::emit,
+                            )
+                            .await
+                        })
+                    }),
+                )
+                .distribute_by(distributor)
+            }
+        }
+
+        impl<S, K, St, H> IntoHandler<S, K, (ByRecord, ByValue, $c, WithState)> for Stateful<St, H>
+        where
+            S: Source,
+            St: StateStore<SourceItem<S>, S::Message>,
+            St::Keying: KeyOf<St, SourceItem<S>, S::Message>,
+            H: StatefulHandler<SourceItem<S>, St::State>,
+            $c: Cardinality<H::Output>,
+            SourceItem<S>: SamePlatform<<$c as Cardinality<H::Output>>::Item>,
+            K: Sink<<SourceItem<S> as SamePlatform<<$c as Cardinality<H::Output>>::Item>>::Publish>,
+        {
+            type Output =
+                <SourceItem<S> as SamePlatform<<$c as Cardinality<H::Output>>::Item>>::Publish;
+            type Keying = St::Keying;
+
+            fn into_subscription(
+                self,
+                name: String,
+                source: S,
+                sink: K,
+            ) -> Subscription<S, K, Self::Output, St::Keying> {
+                let stateful = Arc::new(self);
+                let distributor = by_record_key::<S, _, _>(&stateful, &name);
+                Subscription::with_handler(
+                    name,
+                    source,
+                    sink,
+                    true,
+                    Arc::new(move |input, context| {
+                        Box::pin(run_stateful(stateful.clone(), input, context, |result| {
+                            publish::<S, _>(<$c as Cardinality<H::Output>>::emit(result))
+                        }))
+                    }),
+                )
+                .distribute_by(distributor)
+                .middleware(<SourceItem<S> as SamePlatform<
+                    <$c as Cardinality<H::Output>>::Item,
+                >>::Inherit::default())
+            }
+        }
+
+        impl<S, K, St, H> IntoHandler<S, K, (ByValue, ByValue, $c, WithState)> for Stateful<St, H>
+        where
+            S: Source,
+            <SourceItem<S> as ValueRecord>::Value: Sync,
+            St: StateStore<<SourceItem<S> as ValueRecord>::Value, S::Message>,
+            St::Keying: KeyOf<St, <SourceItem<S> as ValueRecord>::Value, S::Message>,
+            H: StatefulHandler<<SourceItem<S> as ValueRecord>::Value, St::State>,
+            $c: Cardinality<H::Output>,
+            SourceItem<S>: SamePlatform<<$c as Cardinality<H::Output>>::Item>,
+            K: Sink<<SourceItem<S> as SamePlatform<<$c as Cardinality<H::Output>>::Item>>::Publish>,
+        {
+            type Output =
+                <SourceItem<S> as SamePlatform<<$c as Cardinality<H::Output>>::Item>>::Publish;
+            type Keying = St::Keying;
+
+            fn into_subscription(
+                self,
+                name: String,
+                source: S,
+                sink: K,
+            ) -> Subscription<S, K, Self::Output, St::Keying> {
+                let stateful = Arc::new(self);
+                let distributor = by_value_key::<S, _, _>(&stateful, &name);
+                Subscription::with_handler(
+                    name,
+                    source,
+                    sink,
+                    true,
+                    Arc::new(move |record: SourceItem<S>, context| {
+                        let stateful = stateful.clone();
+                        Box::pin(async move {
+                            run_stateful(stateful, record.value()?, context, |result| {
+                                publish::<S, _>(<$c as Cardinality<H::Output>>::emit(result))
+                            })
+                            .await
+                        })
+                    }),
+                )
+                .distribute_by(distributor)
+                .middleware(<SourceItem<S> as SamePlatform<
+                    <$c as Cardinality<H::Output>>::Item,
+                >>::Inherit::default())
+            }
+        }
+    };
 }
 
-impl<S, K, St, H, C> IntoHandler<S, K, (ByRecord, ByValue, C, WithState)> for Stateful<St, H>
-where
-    S: Source,
-    St: StateStore<SourceItem<S>, S::Message>,
-    St::Keying: KeyOf<St, SourceItem<S>, S::Message>,
-    H: StatefulHandler<SourceItem<S>, St::State>,
-    C: Cardinality<H::Output>,
-    SourceItem<S>: SamePlatform<C::Item>,
-    K: Sink<<SourceItem<S> as SamePlatform<C::Item>>::Publish>,
-{
-    type Output = <SourceItem<S> as SamePlatform<C::Item>>::Publish;
-    type Keying = St::Keying;
-
-    fn into_subscription(
-        self,
-        name: String,
-        source: S,
-        sink: K,
-    ) -> Subscription<S, K, Self::Output, St::Keying> {
-        let stateful = Arc::new(self);
-        let distributor = by_record_key::<S, _, _>(&stateful, &name);
-        Subscription::with_handler(
-            name,
-            source,
-            sink,
-            true,
-            Arc::new(move |input, context| {
-                Box::pin(run_stateful(stateful.clone(), input, context, |result| {
-                    publish::<S, _>(C::emit(result))
-                }))
-            }),
-        )
-        .distribute_by(distributor)
-        .middleware(<SourceItem<S> as SamePlatform<C::Item>>::Inherit::default())
-    }
-}
-
-impl<S, K, St, H, C> IntoHandler<S, K, (ByValue, ByValue, C, WithState)> for Stateful<St, H>
-where
-    S: Source,
-    <SourceItem<S> as ValueRecord>::Value: Sync,
-    St: StateStore<<SourceItem<S> as ValueRecord>::Value, S::Message>,
-    St::Keying: KeyOf<St, <SourceItem<S> as ValueRecord>::Value, S::Message>,
-    H: StatefulHandler<<SourceItem<S> as ValueRecord>::Value, St::State>,
-    C: Cardinality<H::Output>,
-    SourceItem<S>: SamePlatform<C::Item>,
-    K: Sink<<SourceItem<S> as SamePlatform<C::Item>>::Publish>,
-{
-    type Output = <SourceItem<S> as SamePlatform<C::Item>>::Publish;
-    type Keying = St::Keying;
-
-    fn into_subscription(
-        self,
-        name: String,
-        source: S,
-        sink: K,
-    ) -> Subscription<S, K, Self::Output, St::Keying> {
-        let stateful = Arc::new(self);
-        let distributor = by_value_key::<S, _, _>(&stateful, &name);
-        Subscription::with_handler(
-            name,
-            source,
-            sink,
-            true,
-            Arc::new(move |record: SourceItem<S>, context| {
-                let stateful = stateful.clone();
-                Box::pin(async move {
-                    run_stateful(stateful, record.value()?, context, |result| {
-                        publish::<S, _>(C::emit(result))
-                    })
-                    .await
-                })
-            }),
-        )
-        .distribute_by(distributor)
-        .middleware(<SourceItem<S> as SamePlatform<C::Item>>::Inherit::default())
-    }
-}
+into_handler_impls!(One);
+into_handler_impls!(Many);
 
 /// Distributes deliveries by the state key of the record a handler takes,
 /// for a keyed store.

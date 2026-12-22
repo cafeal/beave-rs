@@ -329,7 +329,7 @@ async fn clearing_removes_the_value_and_reading_stores_nothing() {
     let totals = InMemoryState::<i32>::new();
     let sink = InMemorySink::default();
     App::new()
-        .subscription(Subscription::new_emitting(
+        .subscription(Subscription::new(
             "clear",
             KeyedSource::new([keyed(1, "a"), keyed(0, "a"), keyed(0, "b")]),
             sink.clone(),

@@ -229,7 +229,7 @@ let sqs = Sqs::new();
 let source = sqs.source::<Json<Order>>(orders_dlq_url);
 let parked = sqs.sink::<RawBytes>(orders_parked_url);
 
-Subscription::new_emitting("orders-dlq-triage", source, invoices, |record: SqsRecord<Order>| async move {
+Subscription::new("orders-dlq-triage", source, invoices, |record: SqsRecord<Order>| async move {
     if let Some(dead) = SqsDeadLetter::from_record(&record).reject()?.filter(|dead| dead.details.count >= 3) {
         let error = format!("gave up after {} dead-letterings: {}", dead.details.count, dead.details.error);
         return Err(HandlerError::Reject(error.into()));

@@ -2,7 +2,7 @@
 use super::{
     completion::{Complete, Publish, Transact},
     config::{SubscriptionConfig, TransactionBatch},
-    handler::{IntoHandler, Many, One},
+    handler::IntoHandler,
     hooks::DynMiddleware,
     processing,
     scheduler::Distributor,
@@ -88,24 +88,15 @@ impl<S: Source, K: Sink<O>, O: Send + Sync + 'static, Ks: Keying> Subscription<S
     ///
     /// The handler takes the received record or its value and returns the sink's
     /// output type or a plain value; see [`IntoHandler`] for the accepted shapes.
-    pub fn new<H, In, Out, St>(name: impl Into<String>, source: S, sink: K, handler: H) -> Self
+    ///
+    /// A handler that returns [`Emit`] publishes zero, one, or many outputs per
+    /// delivery; a plain `Vec` stays one output. Each emitted value of a
+    /// [`ByValue`](super::ByValue) output inherits metadata from the same input
+    /// record. Whether the handler returns one output or an [`Emit`] is
+    /// inferred from its return type and the sink.
+    pub fn new<H, In, Out, C, St>(name: impl Into<String>, source: S, sink: K, handler: H) -> Self
     where
-        H: IntoHandler<S, K, (In, Out, One, St), Output = O, Keying = Ks>,
-    {
-        handler.into_subscription(name.into(), source, sink)
-    }
-
-    /// Explicitly opts into 0/1/N output: the handler returns [`Emit`]. A plain `Vec`
-    /// remains one payload. Each emitted value of a [`ByValue`](super::ByValue) output
-    /// inherits metadata from the same input record.
-    pub fn new_emitting<H, In, Out, St>(
-        name: impl Into<String>,
-        source: S,
-        sink: K,
-        handler: H,
-    ) -> Self
-    where
-        H: IntoHandler<S, K, (In, Out, Many, St), Output = O, Keying = Ks>,
+        H: IntoHandler<S, K, (In, Out, C, St), Output = O, Keying = Ks>,
     {
         handler.into_subscription(name.into(), source, sink)
     }

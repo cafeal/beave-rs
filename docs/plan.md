@@ -546,11 +546,10 @@ in the relevant durable documentation.
 
 1. Further refinement of source, message, and sink generics, lifetimes, and
    error types.
-2. Handler ergonomics for implicit versus explicit `Emit` registration.
-3. Compile-time versus startup validation of broker capabilities.
-4. Shutdown deadlines and cancellation policy.
-5. Adapter and codec crate boundaries as optional dependencies grow.
-6. Isolation of async handler futures, which can block an executor thread, from
+2. Compile-time versus startup validation of broker capabilities.
+3. Shutdown deadlines and cancellation policy.
+4. Adapter and codec crate boundaries as optional dependencies grow.
+5. Isolation of async handler futures, which can block an executor thread, from
    communication and control execution.
 
 ## Core philosophy

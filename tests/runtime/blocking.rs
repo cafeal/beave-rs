@@ -43,7 +43,7 @@ async fn blocking_handlers_run_on_pool_threads() {
 async fn blocking_handlers_can_emit_many() {
     let sink = InMemorySink::default();
     App::new()
-        .subscription(Subscription::new_emitting(
+        .subscription(Subscription::new(
             "emit-many",
             IterSource::new([2]),
             sink.clone(),
