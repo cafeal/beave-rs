@@ -1,0 +1,1578 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Configuration files - beave-rs</title>
+  <meta name="description" content="A lightweight Rust message processing framework built around typed handlers.">
+  <meta name="color-scheme" content="light dark">
+  <link rel="stylesheet" href="../style.css">
+  <link rel="alternate" type="text/markdown" href="configuration.md">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-inner">
+      <a class="name" href="../">beave-rs</a>
+      <nav>
+        <a href="index.html" aria-current="true">Guides</a>
+        <a href="https://docs.rs/beavers">docs.rs</a>
+        <a href="https://crates.io/crates/beavers">crates.io</a>
+        <a href="https://github.com/cafeal/beave-rs">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap layout">
+    <nav class="toc" aria-label="Guides">
+<details open><summary>Guides</summary><ul><li><a href="index.html">Guides</a></li></ul><p class="toc-group">Using beave-rs</p><ul><li><a href="architecture.html">Architecture</a></li><li><a href="runtime.html">Runtime guide</a><ul><li><a href="runtime/handlers.html">Handlers</a></li><li><a href="runtime/middleware.html">Middleware</a></li><li><a href="runtime/errors.html">Errors and retries</a></li><li><a href="runtime/tombstones.html">Tombstones</a></li><li><a href="runtime/transactions.html">Transactions</a></li><li><a href="runtime/observability.html">Observability</a></li><li><a href="runtime/health.html">Health checks</a></li><li><a href="runtime/state.html">State</a></li></ul></li><li><a href="configuration.html" aria-current="page">Configuration files</a></li><li><a href="adapters.html">Adapters</a><ul><li><a href="adapters/local.html">Local adapters</a></li><li><a href="adapters/channel.html">Channel</a></li><li><a href="adapters/kafka.html">Kafka</a></li><li><a href="adapters/pulsar.html">Pulsar</a></li><li><a href="adapters/rabbitmq.html">RabbitMQ</a></li><li><a href="adapters/sqs.html">SQS</a></li><li><a href="adapters/pubsub.html">Pub/Sub</a></li><li><a href="adapters/servicebus.html">Azure Service Bus</a></li><li><a href="adapters/http.html">HTTP</a></li></ul></li><li><a href="codecs.html">Codecs</a><ul><li><a href="codecs/json.html">JSON</a></li><li><a href="codecs/raw-bytes.html">Raw bytes</a></li><li><a href="codecs/utf8.html">UTF-8</a></li><li><a href="codecs/protobuf.html">Protobuf</a></li><li><a href="codecs/avro.html">Avro</a></li><li><a href="codecs/msgpack.html">MessagePack</a></li><li><a href="codecs/cbor.html">CBOR</a></li><li><a href="codecs/wrappers.html">Codec wrappers</a><ul><li><a href="codecs/wrappers/base64.html">Base64</a></li><li><a href="codecs/wrappers/gzip.html">Gzip</a></li><li><a href="codecs/wrappers/zstd.html">Zstd</a></li></ul></li></ul></li><li><a href="testing.html">Testing</a></li><li><a href="dead-letter-handling.html">Handling dead letters</a></li><li><a href="monitoring-and-alerting/index.html">Monitoring and alerting</a><ul><li><a href="monitoring-and-alerting/kubernetes.html">Kubernetes</a></li><li><a href="monitoring-and-alerting/aws.html">AWS</a></li><li><a href="monitoring-and-alerting/gcp.html">Google Cloud</a></li><li><a href="monitoring-and-alerting/azure.html">Azure</a></li></ul></li></ul><p class="toc-group">Contributing</p><ul><li><a href="development.html">Local development brokers</a></li><li><a href="plan.html">Design plan</a></li><li><a href="releasing.html">Versioning and releases</a></li></ul></details>
+    </nav>
+    <main class="doc">
+<h1 id="configuration-files">Configuration files</h1>
+<p>Every adapter handle, source, and sink, and every <code>Subscription</code>, has a
+settings type that <code>serde</code> deserializes. An application keeps connection
+details and tuning in a file and environment variables, and builds its
+pipeline from them instead of wiring each value into a builder method.
+Handlers, codecs, and which source feeds which sink stay in Rust.</p>
+<p>beavers does not read files or the environment itself. The application puts
+the settings types it needs in a struct of its own, in the shape it wants its
+file to have, and loads that struct with any <code>serde</code> loader. The examples use
+the <a href="https://crates.io/crates/config"><code>config</code></a> crate, which merges a file
+with environment variables.</p>
+<h2 id="example">Example</h2>
+<pre><code class="hljs language-toml"><span class="hljs-comment"># app.toml</span>
+<span class="hljs-section">[kafka]</span>
+<span class="hljs-attr">brokers</span> = <span class="hljs-string">&quot;broker-1:9092,broker-2:9092&quot;</span>
+<span class="hljs-attr">client_id</span> = <span class="hljs-string">&quot;billing&quot;</span>
+<span class="hljs-attr">sasl</span> = { mechanism = <span class="hljs-string">&quot;scram_sha_512&quot;</span>, username = <span class="hljs-string">&quot;billing&quot;</span> }
+<span class="hljs-attr">producer</span> = { acks = <span class="hljs-string">&quot;all&quot;</span>, compression = <span class="hljs-string">&quot;zstd&quot;</span>, linger = <span class="hljs-string">&quot;20ms&quot;</span> }
+
+<span class="hljs-section">[orders.subscription]</span>
+<span class="hljs-attr">concurrency</span> = <span class="hljs-number">8</span>
+<span class="hljs-attr">handler_retry</span> = { max_attempts = <span class="hljs-number">5</span>, initial_delay = <span class="hljs-string">&quot;200ms&quot;</span>, jitter = <span class="hljs-string">&quot;full&quot;</span> }
+<span class="hljs-attr">error_policy</span> = { decode = <span class="hljs-string">&quot;dead_letter&quot;</span> }
+
+<span class="hljs-section">[orders.source]</span>
+<span class="hljs-attr">group</span> = <span class="hljs-string">&quot;billing&quot;</span>
+<span class="hljs-attr">topics</span> = [<span class="hljs-string">&quot;orders&quot;</span>]
+<span class="hljs-attr">auto_offset_reset</span> = <span class="hljs-string">&quot;earliest&quot;</span>
+
+<span class="hljs-section">[orders.sink]</span>
+<span class="hljs-attr">topic</span> = <span class="hljs-string">&quot;invoices&quot;</span>
+
+<span class="hljs-section">[orders.dead_letter]</span>
+<span class="hljs-attr">topic</span> = <span class="hljs-string">&quot;orders-dlq&quot;</span>
+</code></pre><pre><code class="hljs language-rust,ignore"><span class="hljs-keyword">use</span> beavers::{App, Json, Subscription, SubscriptionSettings};
+<span class="hljs-keyword">use</span> beavers::adapters::kafka::{Kafka, KafkaSettings, KafkaSinkSettings, KafkaSourceSettings};
+<span class="hljs-keyword">use</span> serde::Deserialize;
+
+<span class="hljs-meta">#[derive(Deserialize)]</span>
+<span class="hljs-keyword">struct</span> <span class="hljs-title class_">Settings</span> {
+    kafka: KafkaSettings,
+    orders: Orders,
+}
+
+<span class="hljs-meta">#[derive(Deserialize)]</span>
+<span class="hljs-keyword">struct</span> <span class="hljs-title class_">Orders</span> {
+    subscription: SubscriptionSettings,
+    source: KafkaSourceSettings,
+    sink: KafkaSinkSettings,
+    dead_letter: KafkaSinkSettings,
+}
+
+<span class="hljs-keyword">let</span> <span class="hljs-variable">settings</span>: Settings = config::Config::<span class="hljs-title function_ invoke__">builder</span>()
+    .<span class="hljs-title function_ invoke__">add_source</span>(config::File::<span class="hljs-title function_ invoke__">with_name</span>(<span class="hljs-string">&quot;app&quot;</span>))
+    .<span class="hljs-title function_ invoke__">add_source</span>(config::Environment::<span class="hljs-title function_ invoke__">with_prefix</span>(<span class="hljs-string">&quot;APP&quot;</span>).<span class="hljs-title function_ invoke__">separator</span>(<span class="hljs-string">&quot;__&quot;</span>))
+    .<span class="hljs-title function_ invoke__">build</span>()?
+    .<span class="hljs-title function_ invoke__">try_deserialize</span>()?;
+
+<span class="hljs-keyword">let</span> <span class="hljs-variable">kafka</span> = Kafka::<span class="hljs-title function_ invoke__">from</span>(settings.kafka);
+App::<span class="hljs-title function_ invoke__">new</span>()
+    .<span class="hljs-title function_ invoke__">subscription</span>(
+        Subscription::<span class="hljs-title function_ invoke__">new</span>(
+            <span class="hljs-string">&quot;orders&quot;</span>,
+            kafka.source_from::&lt;Json&lt;Order&gt;&gt;(settings.orders.source),
+            kafka.sink_from::&lt;Json&lt;Invoice&gt;&gt;(settings.orders.sink),
+            invoice,
+        )
+        .<span class="hljs-title function_ invoke__">settings</span>(settings.orders.subscription)
+        .<span class="hljs-title function_ invoke__">dead_letter</span>(kafka.<span class="hljs-title function_ invoke__">dead_letter_sink_from</span>(settings.orders.dead_letter)),
+    )
+    .<span class="hljs-title function_ invoke__">run</span>()
+    .<span class="hljs-keyword">await</span>?;
+</code></pre><p>Run it with the password in the environment:</p>
+<pre><code class="hljs language-sh">APP__KAFKA__SASL__PASSWORD=... cargo run
+</code></pre><h2 id="how-settings-apply">How settings apply</h2>
+<ul>
+<li>A handle converts from its settings with <code>From</code>, such as
+<code>Kafka::from(settings)</code>. The Service Bus handle and the HTTP source use
+<code>TryFrom</code>, because a connection string can fail to parse and a listener can
+fail to bind.</li>
+<li>A handle builds sources and sinks from settings with <code>source_from</code> and
+<code>sink_from</code>, the settings counterparts of <code>source</code> and <code>sink</code>. They decode
+and encode with the codec&#39;s default value, named by the type parameter.</li>
+<li>A handle builds a dead-letter sink from sink settings with
+<code>dead_letter_sink_from</code>. It publishes each dead letter in its original form
+with failure details, as described in
+<a href="runtime/errors.html#forwarding-dead-letters-to-a-broker-topic">forwarding dead letters</a>,
+and goes to <code>Subscription::dead_letter</code>.</li>
+<li><code>Subscription::settings</code> applies <code>SubscriptionSettings</code>.</li>
+<li>The settings call the builder methods of the same names, so each field
+behaves and validates like its builder method. Builder methods called after
+the settings override them.</li>
+<li>Only the fields that name what to connect to are required, such as Kafka&#39;s
+<code>brokers</code>, a source&#39;s <code>group</code> and <code>topics</code>, or a sink&#39;s <code>topic</code>. A missing
+optional field keeps the builder&#39;s default.</li>
+<li>Settings that hold Rust values stay in code: a subscription&#39;s distribution
+and middleware, and a codec value that is not its type&#39;s
+default.</li>
+</ul>
+<h2 id="contradicting-settings">Contradicting settings</h2>
+<p>Some settings only make sense together. A combination that cannot work fails
+with <code>Error::Config</code> from <code>validate</code>, which runs when the subscription starts,
+before it connects:</p>
+<table>
+<thead>
+<tr>
+<th>Adapter</th>
+<th>Rejected combination</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Kafka</td>
+<td><code>tls.certificate_location</code> without <code>tls.key_location</code>, or the reverse</td>
+</tr>
+<tr>
+<td>Kafka</td>
+<td><code>tls.key_password</code> without a key</td>
+</tr>
+<tr>
+<td>Kafka</td>
+<td><code>sasl</code> with an explicit <code>security_protocol</code> of <code>plaintext</code> or <code>ssl</code></td>
+</tr>
+<tr>
+<td>Kafka</td>
+<td><code>tls</code> with an explicit <code>security_protocol</code> of <code>plaintext</code> or <code>sasl_plaintext</code></td>
+</tr>
+<tr>
+<td>Pulsar</td>
+<td><code>tls</code> with a <code>pulsar://</code> service URL instead of <code>pulsar+ssl://</code></td>
+</tr>
+<tr>
+<td>Pub/Sub</td>
+<td><code>anonymous</code> with <code>service_account_key_file</code></td>
+</tr>
+<tr>
+<td>Service Bus</td>
+<td>both or neither of <code>connection_string</code> and <code>namespace</code>, a credential with <code>connection_string</code>, or both <code>shared_access_key</code> and <code>shared_access_signature</code></td>
+</tr>
+<tr>
+<td>HTTP</td>
+<td><code>bearer_token</code> with <code>basic_auth</code>, or either with an <code>Authorization</code> entry in <code>headers</code></td>
+</tr>
+</tbody></table>
+<p>Service Bus checks its combinations in <code>ServiceBus::try_from</code> instead.</p>
+<h2 id="values">Values</h2>
+<ul>
+<li>Durations are strings of whole numbers with units <code>ns</code>, <code>us</code>, <code>ms</code>, <code>s</code>,
+<code>m</code>, or <code>h</code>, such as <code>&quot;200ms&quot;</code>, <code>&quot;30s&quot;</code>, or <code>&quot;1m30s&quot;</code>. A number without a
+unit is rejected.</li>
+<li>Enumerations are lowercase with underscores, such as
+<code>subscription_type = &quot;key_shared&quot;</code>, <code>error_policy = { decode = &quot;dead_letter&quot; }</code>,
+or <code>jitter = &quot;full&quot;</code>.</li>
+<li>Retry policies, the error policy, and transaction batches are tables whose
+missing fields keep their defaults:
+<code>handler_retry = { max_attempts = 5 }</code> changes only the attempt count.</li>
+<li><code>properties</code> tables pass librdkafka properties through unchanged, for
+settings without a field of their own.</li>
+</ul>
+<h2 id="misspelled-keys">Misspelled keys</h2>
+<p>Settings types reject unknown fields, so <code>concurrent = 8</code> in place of
+<code>concurrency = 8</code> fails to load with <code>unknown field `concurrent` </code> and the
+list of expected fields, instead of being ignored. Serde cannot check unknown fields through <code>#[serde(flatten)]</code>: nest
+settings in a field of their own, such as <code>orders.subscription</code>, rather than
+flattening <code>SubscriptionSettings</code> into another struct.</p>
+<h2 id="secrets">Secrets</h2>
+<p>Keep passwords, tokens, keys, and connection strings out of files. With the
+<code>config</code> crate, environment variables fill the same fields as the file, named
+by the path to the field with <code>__</code> between the parts:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Environment variable with prefix <code>APP</code></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>kafka.sasl.password</code></td>
+<td><code>APP__KAFKA__SASL__PASSWORD</code></td>
+</tr>
+<tr>
+<td><code>pulsar.token</code></td>
+<td><code>APP__PULSAR__TOKEN</code></td>
+</tr>
+<tr>
+<td><code>rabbitmq.uri</code> with a password</td>
+<td><code>APP__RABBITMQ__URI</code></td>
+</tr>
+<tr>
+<td><code>servicebus.connection_string</code></td>
+<td><code>APP__SERVICEBUS__CONNECTION_STRING</code></td>
+</tr>
+<tr>
+<td><code>servicebus.shared_access_key.key</code></td>
+<td><code>APP__SERVICEBUS__SHARED_ACCESS_KEY__KEY</code></td>
+</tr>
+<tr>
+<td><code>http.bearer_token</code></td>
+<td><code>APP__HTTP__BEARER_TOKEN</code></td>
+</tr>
+</tbody></table>
+<p>A table in the file can leave the secret out, such as
+<code>sasl = { mechanism = &quot;plain&quot;, username = &quot;billing&quot; }</code>, and the environment
+completes it. On Kubernetes, map a Secret to these variables with
+<code>env[].valueFrom.secretKeyRef</code>. Settings types leave secrets out of their
+<code>Debug</code> output.</p>
+<p>Cloud credentials are best left to the platform: SQS uses the AWS default
+credential chain or <code>profile</code>, and Pub/Sub uses Application Default
+Credentials or <code>service_account_key_file</code>.</p>
+<p>Environment variables are strings; the <code>config</code> crate reads them as numbers,
+booleans, or durations where the settings type expects one, with no extra
+setup. A list of names, Kafka&#39;s <code>brokers</code> and <code>topics</code>, also takes a
+comma-separated string, so <code>APP__ORDERS__SOURCE__TOPICS=orders,refunds</code> works
+too. Write a topic pattern that contains a comma, such as <code>^orders-.{1,3}$</code>,
+as a list in the file.</p>
+<p>Leave <code>Environment::try_parsing</code> off. It converts every variable that looks
+like a number or a boolean before the settings type sees it, and a string
+field does not get the original text back: a password of <code>007</code> arrives as
+<code>7</code>, <code>1e5</code> as <code>100000</code>, <code>1.50</code> as <code>1.5</code>, and <code>TRUE</code> as <code>true</code>, with no
+error.</p>
+<h2 id="settings-reference">Settings reference</h2>
+<p>Every settings type is listed in the same form. <strong>Key</strong> is the field name in
+the file. <strong>Type</strong> is string, integer, boolean, duration, list of strings,
+table, or the accepted values. <strong>Default</strong> is the value used when the key is
+missing, or <em>required</em>. <strong>Reference</strong> links to the documentation of the client
+library or broker setting the key maps to, or to the beavers guide for
+settings of beavers&#39; own.</p>
+<p>Each key calls the builder method of the same name, whose API documentation
+describes it in full.</p>
+<h3 id="subscription">Subscription</h3>
+<h4 id="subscriptionsettings"><code>SubscriptionSettings</code></h4>
+<p>Applied with <code>Subscription::settings</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+<th>Reference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>concurrency</code></td>
+<td>integer</td>
+<td>1</td>
+<td>Deliveries processed, and decoded, at the same time</td>
+<td><a href="runtime.html#decoding-and-distribution">Decoding and distribution</a></td>
+</tr>
+<tr>
+<td><code>max_in_flight</code></td>
+<td>integer</td>
+<td>64</td>
+<td>Received but unfinished deliveries</td>
+<td><a href="runtime.html#backpressure">Backpressure</a></td>
+</tr>
+<tr>
+<td><code>max_in_flight_per_key</code></td>
+<td>integer</td>
+<td>unlimited</td>
+<td>Unfinished deliveries of one ordering key, such as a Kafka partition</td>
+<td><a href="runtime.html#backpressure">Backpressure</a></td>
+</tr>
+<tr>
+<td><code>handler_retry</code></td>
+<td>table</td>
+<td><code>RetryPolicy</code> defaults</td>
+<td>Retries after the handler returns <code>HandlerError::Retry</code>, see <a href="#retrypolicy"><code>RetryPolicy</code></a></td>
+<td><a href="runtime/errors.html">Errors and retries</a></td>
+</tr>
+<tr>
+<td><code>receive_retry</code></td>
+<td>table</td>
+<td><code>RetryPolicy</code> defaults</td>
+<td>Retries of failed receives</td>
+<td><a href="runtime/errors.html">Errors and retries</a></td>
+</tr>
+<tr>
+<td><code>publish_retry</code></td>
+<td>table</td>
+<td><code>RetryPolicy</code> defaults</td>
+<td>Retries of output publication</td>
+<td><a href="runtime/errors.html">Errors and retries</a></td>
+</tr>
+<tr>
+<td><code>dead_letter_retry</code></td>
+<td>table</td>
+<td><code>RetryPolicy</code> defaults</td>
+<td>Retries of dead-letter publication</td>
+<td><a href="runtime/errors.html">Errors and retries</a></td>
+</tr>
+<tr>
+<td><code>drain_timeout</code></td>
+<td>duration</td>
+<td><code>&quot;30s&quot;</code></td>
+<td>Bound on draining outstanding deliveries at shutdown</td>
+<td><a href="runtime.html#end-of-input-and-shutdown">End of input and shutdown</a></td>
+</tr>
+<tr>
+<td><code>stall_timeout</code></td>
+<td>duration</td>
+<td>disabled</td>
+<td>Time without progress after which the application is not live</td>
+<td><a href="runtime/health.html#stall-detection">Stall detection</a></td>
+</tr>
+<tr>
+<td><code>error_policy</code></td>
+<td>table</td>
+<td><code>ErrorPolicy</code> defaults</td>
+<td>Action per failure kind, see <a href="#errorpolicy"><code>ErrorPolicy</code></a></td>
+<td><a href="runtime/errors.html#error-policy">Error policy</a></td>
+</tr>
+<tr>
+<td><code>transaction_batch</code></td>
+<td>table</td>
+<td><code>TransactionBatch</code> defaults</td>
+<td>Batching of transactional commits, see <a href="#transactionbatch"><code>TransactionBatch</code></a></td>
+<td><a href="runtime/transactions.html#batches">Batches</a></td>
+</tr>
+</tbody></table>
+<h4 id="retrypolicy"><code>RetryPolicy</code></h4>
+<p>Used by every <code>*_retry</code> key.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+<th>Reference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>max_attempts</code></td>
+<td>integer</td>
+<td>3</td>
+<td>Attempts including the first</td>
+<td><a href="runtime/errors.html">Errors and retries</a></td>
+</tr>
+<tr>
+<td><code>initial_delay</code></td>
+<td>duration</td>
+<td><code>&quot;100ms&quot;</code></td>
+<td>Delay before the first retry; it doubles for each further retry</td>
+<td><a href="runtime/errors.html">Errors and retries</a></td>
+</tr>
+<tr>
+<td><code>max_delay</code></td>
+<td>duration</td>
+<td><code>&quot;5s&quot;</code></td>
+<td>Upper bound of the delay, before jitter</td>
+<td><a href="runtime/errors.html">Errors and retries</a></td>
+</tr>
+<tr>
+<td><code>jitter</code></td>
+<td><code>none</code>, <code>full</code>, <code>equal</code></td>
+<td><code>none</code></td>
+<td>Randomization of each delay</td>
+<td><a href="runtime/errors.html">Errors and retries</a></td>
+</tr>
+</tbody></table>
+<h4 id="errorpolicy"><code>ErrorPolicy</code></h4>
+<p>Each key takes <code>stop</code>, <code>dead_letter</code>, or <code>discard</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+<th>Reference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>decode</code></td>
+<td>action</td>
+<td><code>stop</code></td>
+<td>A payload fails to decode</td>
+<td><a href="runtime/errors.html#error-policy">Error policy</a></td>
+</tr>
+<tr>
+<td><code>rejected</code></td>
+<td>action</td>
+<td><code>dead_letter</code></td>
+<td>The handler rejects a delivery</td>
+<td><a href="runtime/errors.html#error-policy">Error policy</a></td>
+</tr>
+<tr>
+<td><code>retry_exhausted</code></td>
+<td>action</td>
+<td><code>dead_letter</code></td>
+<td>The handler retries run out</td>
+<td><a href="runtime/errors.html#error-policy">Error policy</a></td>
+</tr>
+<tr>
+<td><code>encode</code></td>
+<td>action</td>
+<td><code>stop</code></td>
+<td>An output fails to encode</td>
+<td><a href="runtime/errors.html#error-policy">Error policy</a></td>
+</tr>
+<tr>
+<td><code>publish_rejected</code></td>
+<td>action</td>
+<td><code>dead_letter</code></td>
+<td>The broker rejects an output</td>
+<td><a href="runtime/errors.html#error-policy">Error policy</a></td>
+</tr>
+</tbody></table>
+<h4 id="transactionbatch"><code>TransactionBatch</code></h4>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+<th>Reference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>max_deliveries</code></td>
+<td>integer</td>
+<td>100</td>
+<td>Deliveries committed in one transaction</td>
+<td><a href="runtime/transactions.html#batches">Batches</a></td>
+</tr>
+<tr>
+<td><code>max_linger</code></td>
+<td>duration</td>
+<td><code>&quot;10ms&quot;</code></td>
+<td>Time the first delivery of a batch waits for more</td>
+<td><a href="runtime/transactions.html#batches">Batches</a></td>
+</tr>
+</tbody></table>
+<h3 id="kafka">Kafka</h3>
+<h4 id="kafkasettings"><code>KafkaSettings</code></h4>
+<p>Converted with <code>Kafka::from</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+<th>Reference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>brokers</code></td>
+<td>comma-separated string, or list of strings</td>
+<td>required</td>
+<td>Bootstrap servers</td>
+<td>librdkafka <a href="https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md"><code>bootstrap.servers</code></a></td>
+</tr>
+<tr>
+<td><code>client_id</code></td>
+<td>string</td>
+<td><code>rdkafka</code></td>
+<td>Client ID that brokers log and account quotas to</td>
+<td>librdkafka <a href="https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md"><code>client.id</code></a></td>
+</tr>
+<tr>
+<td><code>security_protocol</code></td>
+<td><code>plaintext</code>, <code>ssl</code>, <code>sasl_plaintext</code>, <code>sasl_ssl</code></td>
+<td><code>sasl_ssl</code> with <code>sasl</code>, <code>ssl</code> with <code>tls</code>, otherwise <code>plaintext</code></td>
+<td>Transport and authentication protocol; must agree with <code>sasl</code> and <code>tls</code></td>
+<td>librdkafka <a href="https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md"><code>security.protocol</code></a></td>
+</tr>
+<tr>
+<td><code>sasl</code></td>
+<td>table</td>
+<td>none</td>
+<td>SASL authentication, see <a href="#kafkasaslsettings"><code>KafkaSaslSettings</code></a></td>
+<td>librdkafka <a href="https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md"><code>sasl.mechanism</code></a></td>
+</tr>
+<tr>
+<td><code>tls</code></td>
+<td>table</td>
+<td>none</td>
+<td>TLS, see <a href="#kafkatlssettings"><code>KafkaTlsSettings</code></a>; an empty table enables TLS with the system&#39;s CA certificates</td>
+<td>librdkafka <a href="https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md"><code>security.protocol</code></a></td>
+</tr>
+<tr>
+<td><code>producer</code></td>
+<td>table</td>
+<td>none</td>
+<td>Settings of the producers the sinks share, see <a href="#kafkaproducersettings"><code>KafkaProducerSettings</code></a></td>
+<td><a href="adapters/kafka.html#publication">Publication</a></td>
+</tr>
+<tr>
+<td><code>properties</code></td>
+<td>table of strings</td>
+<td>none</td>
+<td>librdkafka properties of every consumer and producer</td>
+<td><a href="https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md">librdkafka configuration</a></td>
+</tr>
+</tbody></table>
+<h4 id="kafkasaslsettings"><code>KafkaSaslSettings</code></h4>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+<th>Reference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>mechanism</code></td>
+<td><code>plain</code>, <code>scram_sha_256</code>, <code>scram_sha_512</code></td>
+<td>required</td>
+<td>SASL mechanism</td>
+<td>librdkafka <a href="https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md"><code>sasl.mechanism</code></a></td>
+</tr>
+<tr>
+<td><code>username</code></td>
+<td>string</td>
+<td>required</td>
+<td>User name</td>
+<td>librdkafka <a href="https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md"><code>sasl.username</code></a></td>
+</tr>
+<tr>
+<td><code>password</code></td>
+<td>string</td>
+<td>required</td>
+<td>Password; pass it through the environment</td>
+<td>librdkafka <a href="https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md"><code>sasl.password</code></a></td>
+</tr>
+</tbody></table>
+<h4 id="kafkatlssettings"><code>KafkaTlsSettings</code></h4>
+<p>The client certificate and key are set together.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+<th>Reference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>ca_location</code></td>
+<td>string</td>
+<td>system CA certificates</td>
+<td>PEM file of CA certificates that verify the brokers</td>
+<td>librdkafka <a href="https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md"><code>ssl.ca.location</code></a></td>
+</tr>
+<tr>
+<td><code>certificate_location</code></td>
+<td>string</td>
+<td>none</td>
+<td>PEM file of the client certificate</td>
+<td>librdkafka <a href="https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md"><code>ssl.certificate.location</code></a></td>
+</tr>
+<tr>
+<td><code>key_location</code></td>
+<td>string</td>
+<td>none</td>
+<td>PEM file of the client private key</td>
+<td>librdkafka <a href="https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md"><code>ssl.key.location</code></a></td>
+</tr>
+<tr>
+<td><code>key_password</code></td>
+<td>string</td>
+<td>none</td>
+<td>Password of an encrypted private key</td>
+<td>librdkafka <a href="https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md"><code>ssl.key.password</code></a></td>
+</tr>
+</tbody></table>
+<h4 id="kafkaproducersettings"><code>KafkaProducerSettings</code></h4>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+<th>Reference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>acks</code></td>
+<td><code>none</code>, <code>leader</code>, <code>all</code></td>
+<td><code>all</code></td>
+<td>Acknowledgements a publication waits for</td>
+<td>librdkafka <a href="https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md"><code>acks</code></a></td>
+</tr>
+<tr>
+<td><code>compression</code></td>
+<td><code>none</code>, <code>gzip</code>, <code>snappy</code>, <code>lz4</code>, <code>zstd</code></td>
+<td><code>none</code></td>
+<td>Compression of batches</td>
+<td>librdkafka <a href="https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md"><code>compression.type</code></a></td>
+</tr>
+<tr>
+<td><code>linger</code></td>
+<td>duration</td>
+<td><code>&quot;5ms&quot;</code></td>
+<td>Wait for more records before sending a batch</td>
+<td>librdkafka <a href="https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md"><code>linger.ms</code></a></td>
+</tr>
+<tr>
+<td><code>batch_size</code></td>
+<td>integer</td>
+<td>1000000</td>
+<td>Maximum bytes in one batch</td>
+<td>librdkafka <a href="https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md"><code>batch.size</code></a></td>
+</tr>
+<tr>
+<td><code>message_timeout</code></td>
+<td>duration</td>
+<td><code>&quot;300s&quot;</code></td>
+<td>Time a record may take to be delivered, retries included</td>
+<td>librdkafka <a href="https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md"><code>message.timeout.ms</code></a></td>
+</tr>
+<tr>
+<td><code>idempotence</code></td>
+<td>boolean</td>
+<td>false</td>
+<td>Idempotent producer: retries neither duplicate nor reorder records</td>
+<td>librdkafka <a href="https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md"><code>enable.idempotence</code></a></td>
+</tr>
+<tr>
+<td><code>properties</code></td>
+<td>table of strings</td>
+<td>none</td>
+<td>librdkafka properties of the producers only</td>
+<td><a href="https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md">librdkafka configuration</a></td>
+</tr>
+</tbody></table>
+<h4 id="kafkasourcesettings"><code>KafkaSourceSettings</code></h4>
+<p>Built with <code>Kafka::source_from</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+<th>Reference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>group</code></td>
+<td>string</td>
+<td>required</td>
+<td>Consumer group ID</td>
+<td>librdkafka <a href="https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md"><code>group.id</code></a></td>
+</tr>
+<tr>
+<td><code>topics</code></td>
+<td>list of strings, or comma-separated string</td>
+<td>required</td>
+<td>Topics to consume</td>
+<td><a href="adapters/kafka.html#configuration">Configuration</a></td>
+</tr>
+<tr>
+<td><code>auto_offset_reset</code></td>
+<td><code>earliest</code>, <code>latest</code></td>
+<td><code>latest</code></td>
+<td>Where a group without a committed offset starts</td>
+<td>librdkafka <a href="https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md"><code>auto.offset.reset</code></a></td>
+</tr>
+<tr>
+<td><code>session_timeout</code></td>
+<td>duration</td>
+<td><code>&quot;45s&quot;</code></td>
+<td>Time without heartbeats before the consumer leaves the group</td>
+<td>librdkafka <a href="https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md"><code>session.timeout.ms</code></a></td>
+</tr>
+<tr>
+<td><code>heartbeat_interval</code></td>
+<td>duration</td>
+<td><code>&quot;3s&quot;</code></td>
+<td>Interval of heartbeats to the group coordinator</td>
+<td>librdkafka <a href="https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md"><code>heartbeat.interval.ms</code></a></td>
+</tr>
+<tr>
+<td><code>max_poll_interval</code></td>
+<td>duration</td>
+<td><code>&quot;300s&quot;</code></td>
+<td>Time without polling before the consumer leaves the group</td>
+<td>librdkafka <a href="https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md"><code>max.poll.interval.ms</code></a></td>
+</tr>
+<tr>
+<td><code>fetch_min_bytes</code></td>
+<td>integer</td>
+<td>1</td>
+<td>Minimum bytes a broker returns for a fetch</td>
+<td>librdkafka <a href="https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md"><code>fetch.min.bytes</code></a></td>
+</tr>
+<tr>
+<td><code>fetch_max_wait</code></td>
+<td>duration</td>
+<td><code>&quot;500ms&quot;</code></td>
+<td>Time a broker waits to collect <code>fetch_min_bytes</code></td>
+<td>librdkafka <a href="https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md"><code>fetch.wait.max.ms</code></a></td>
+</tr>
+<tr>
+<td><code>graceful_handoff</code></td>
+<td>duration</td>
+<td>disabled</td>
+<td>Time started deliveries of a revoked partition may finish</td>
+<td><a href="adapters/kafka.html#graceful-handoff">Graceful handoff</a></td>
+</tr>
+<tr>
+<td><code>properties</code></td>
+<td>table of strings</td>
+<td>none</td>
+<td>librdkafka properties of this source&#39;s consumer</td>
+<td><a href="https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md">librdkafka configuration</a></td>
+</tr>
+</tbody></table>
+<h4 id="kafkasinksettings"><code>KafkaSinkSettings</code></h4>
+<p>Built with <code>Kafka::sink_from</code>, or <code>Kafka::dead_letter_sink_from</code> for a dead-letter sink.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+<th>Reference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>topic</code></td>
+<td>string</td>
+<td>required</td>
+<td>Topic to publish to</td>
+<td><a href="adapters/kafka.html#publication">Publication</a></td>
+</tr>
+<tr>
+<td><code>max_pending</code></td>
+<td>integer</td>
+<td>1000</td>
+<td>Records awaiting their delivery report before publication waits</td>
+<td><a href="adapters/kafka.html#publication">Publication</a></td>
+</tr>
+<tr>
+<td><code>close_timeout</code></td>
+<td>duration</td>
+<td><code>&quot;30s&quot;</code></td>
+<td>Time <code>close</code> waits for queued records</td>
+<td><a href="adapters/kafka.html#publication">Publication</a></td>
+</tr>
+</tbody></table>
+<h4 id="kafkatransactionalsinksettings"><code>KafkaTransactionalSinkSettings</code></h4>
+<p>Built with <code>Kafka::transactional_sink_from</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+<th>Reference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>topic</code></td>
+<td>string</td>
+<td>required</td>
+<td>Topic to publish to</td>
+<td><a href="adapters/kafka.html#transactions">Transactions</a></td>
+</tr>
+<tr>
+<td><code>transactional_id</code></td>
+<td>string</td>
+<td>required</td>
+<td>Transactional ID, unique per running producer and stable across restarts</td>
+<td>librdkafka <a href="https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md"><code>transactional.id</code></a></td>
+</tr>
+<tr>
+<td><code>transaction_timeout</code></td>
+<td>duration</td>
+<td><code>&quot;60s&quot;</code></td>
+<td>Time each blocking transaction operation waits</td>
+<td><a href="adapters/kafka.html#transactions">Transactions</a></td>
+</tr>
+<tr>
+<td><code>close_timeout</code></td>
+<td>duration</td>
+<td><code>&quot;30s&quot;</code></td>
+<td>Time <code>close</code> waits for queued records</td>
+<td><a href="adapters/kafka.html#transactions">Transactions</a></td>
+</tr>
+</tbody></table>
+<h3 id="pulsar">Pulsar</h3>
+<h4 id="pulsarsettings"><code>PulsarSettings</code></h4>
+<p>Converted with <code>Pulsar::from</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+<th>Reference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>service_url</code></td>
+<td>string</td>
+<td>required</td>
+<td>Broker URL, <code>pulsar://</code> or <code>pulsar+ssl://</code></td>
+<td><a href="https://pulsar.apache.org/docs/next/concepts-clients/">Pulsar clients</a></td>
+</tr>
+<tr>
+<td><code>token</code></td>
+<td>string</td>
+<td>none</td>
+<td>JWT for token authentication; pass it through the environment</td>
+<td><a href="https://pulsar.apache.org/docs/next/security-jwt/">Pulsar JWT authentication</a></td>
+</tr>
+<tr>
+<td><code>tls</code></td>
+<td>table</td>
+<td>none</td>
+<td>TLS of <code>pulsar+ssl://</code> connections, see <a href="#pulsartlssettings"><code>PulsarTlsSettings</code></a></td>
+<td><a href="https://pulsar.apache.org/docs/next/security-tls-transport/">Pulsar TLS encryption</a></td>
+</tr>
+</tbody></table>
+<h4 id="pulsartlssettings"><code>PulsarTlsSettings</code></h4>
+<p>Requires a <code>pulsar+ssl://</code> service URL.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+<th>Reference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>trust_certs_file</code></td>
+<td>string</td>
+<td>system CA certificates</td>
+<td>PEM file of CA certificates that verify the brokers</td>
+<td><a href="https://pulsar.apache.org/docs/next/security-tls-transport/">Pulsar TLS encryption</a></td>
+</tr>
+<tr>
+<td><code>allow_insecure_connection</code></td>
+<td>boolean</td>
+<td>false</td>
+<td>Accept any broker certificate; local development only</td>
+<td><a href="https://pulsar.apache.org/docs/next/security-tls-transport/">Pulsar TLS encryption</a></td>
+</tr>
+</tbody></table>
+<h4 id="pulsarsourcesettings"><code>PulsarSourceSettings</code></h4>
+<p>Built with <code>Pulsar::source_from</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+<th>Reference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>topic</code></td>
+<td>string</td>
+<td>required</td>
+<td>Topic to consume</td>
+<td><a href="https://pulsar.apache.org/docs/next/concepts-clients/#consumer">Pulsar consumers</a></td>
+</tr>
+<tr>
+<td><code>subscription</code></td>
+<td>string</td>
+<td>required</td>
+<td>Subscription name</td>
+<td><a href="https://pulsar.apache.org/docs/next/concepts-messaging/#subscriptions">Pulsar subscriptions</a></td>
+</tr>
+<tr>
+<td><code>subscription_type</code></td>
+<td><code>exclusive</code>, <code>shared</code>, <code>failover</code>, <code>key_shared</code></td>
+<td><code>shared</code></td>
+<td>How the broker distributes messages among consumers</td>
+<td><a href="https://pulsar.apache.org/docs/next/concepts-messaging/#subscription-types">Pulsar subscription types</a></td>
+</tr>
+<tr>
+<td><code>initial_position</code></td>
+<td><code>latest</code>, <code>earliest</code></td>
+<td><code>latest</code></td>
+<td>Where a new subscription starts; an existing one keeps its position</td>
+<td><a href="adapters/pulsar.html#configuration">Configuration</a></td>
+</tr>
+<tr>
+<td><code>consumer_name</code></td>
+<td>string</td>
+<td>assigned by the broker</td>
+<td>Name of each partition&#39;s consumer</td>
+<td><a href="https://pulsar.apache.org/docs/next/concepts-clients/#consumer">Pulsar consumers</a></td>
+</tr>
+<tr>
+<td><code>buffer_size</code></td>
+<td>integer</td>
+<td>100</td>
+<td>Messages each partition&#39;s consumer prefetches</td>
+<td><a href="https://pulsar.apache.org/docs/next/concepts-clients/#consumer">Pulsar consumers</a></td>
+</tr>
+<tr>
+<td><code>empty_payload_is_tombstone</code></td>
+<td>boolean</td>
+<td>true</td>
+<td>Treat an empty payload as a null value</td>
+<td><a href="adapters/pulsar.html#tombstones">Tombstones</a></td>
+</tr>
+<tr>
+<td><code>ack_retry</code></td>
+<td>table</td>
+<td>5 attempts, <code>&quot;100ms&quot;</code> to <code>&quot;2s&quot;</code></td>
+<td>Retries of acknowledgements during reconnects</td>
+<td><a href="adapters/pulsar.html#acknowledgements-and-ordering">Acknowledgements and ordering</a></td>
+</tr>
+</tbody></table>
+<h4 id="pulsarsinksettings"><code>PulsarSinkSettings</code></h4>
+<p>Built with <code>Pulsar::sink_from</code>, or <code>Pulsar::dead_letter_sink_from</code> for a dead-letter sink.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+<th>Reference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>topic</code></td>
+<td>string</td>
+<td>required</td>
+<td>Topic to publish to</td>
+<td><a href="https://pulsar.apache.org/docs/next/concepts-clients/#producer">Pulsar producers</a></td>
+</tr>
+<tr>
+<td><code>producer_name</code></td>
+<td>string</td>
+<td>assigned by the broker</td>
+<td>Name of each partition&#39;s producer</td>
+<td><a href="https://pulsar.apache.org/docs/next/concepts-clients/#producer-naming">Pulsar producer naming</a></td>
+</tr>
+<tr>
+<td><code>max_pending</code></td>
+<td>integer</td>
+<td>1000</td>
+<td>Messages awaiting their receipt before publication waits</td>
+<td><a href="adapters/pulsar.html#publication">Publication</a></td>
+</tr>
+<tr>
+<td><code>send_retry</code></td>
+<td>table</td>
+<td>10 attempts, <code>&quot;100ms&quot;</code> to <code>&quot;5s&quot;</code></td>
+<td>Resends of a message whose send failed</td>
+<td><a href="adapters/pulsar.html#publication">Publication</a></td>
+</tr>
+<tr>
+<td><code>compression</code></td>
+<td><code>none</code>, <code>lz4</code>, <code>zlib</code>, <code>zstd</code>, <code>snappy</code></td>
+<td><code>none</code></td>
+<td>Compression of messages or batches</td>
+<td><a href="https://pulsar.apache.org/docs/next/concepts-messaging/#compression">Pulsar compression</a></td>
+</tr>
+<tr>
+<td><code>batching</code></td>
+<td>table</td>
+<td>disabled</td>
+<td>Batches bounded by <code>max_messages</code> (1000), <code>max_bytes</code> (131072), and <code>max_delay</code> (<code>&quot;10ms&quot;</code>); an empty table enables the defaults</td>
+<td><a href="https://pulsar.apache.org/docs/next/concepts-messaging/#batching">Pulsar batching</a></td>
+</tr>
+</tbody></table>
+<h3 id="rabbitmq">RabbitMQ</h3>
+<h4 id="rabbitmqsettings"><code>RabbitMqSettings</code></h4>
+<p>Converted with <code>RabbitMq::from</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+<th>Reference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>uri</code></td>
+<td>string</td>
+<td>required</td>
+<td>Broker URI, <code>amqp://</code> or <code>amqps://</code>; its query sets <code>heartbeat</code>, <code>frame_max</code>, and <code>connection_timeout</code>; pass a URI with a password through the environment</td>
+<td><a href="https://www.rabbitmq.com/docs/uri-spec">RabbitMQ URI specification</a>, <a href="https://www.rabbitmq.com/docs/heartbeats">heartbeats</a></td>
+</tr>
+<tr>
+<td><code>connection_name</code></td>
+<td>string</td>
+<td><code>beavers</code></td>
+<td>Prefix of the connection names shown in management tools</td>
+<td><a href="https://www.rabbitmq.com/docs/connections#client-provided-names">RabbitMQ client-provided names</a></td>
+</tr>
+</tbody></table>
+<h4 id="rabbitmqsourcesettings"><code>RabbitMqSourceSettings</code></h4>
+<p>Built with <code>RabbitMq::source_from</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+<th>Reference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>queue</code></td>
+<td>string</td>
+<td>required</td>
+<td>Queue to consume; it must exist</td>
+<td><a href="adapters/rabbitmq.html#configuration">Configuration</a></td>
+</tr>
+<tr>
+<td><code>prefetch</code></td>
+<td>integer</td>
+<td>100</td>
+<td>Unacknowledged messages the broker sends ahead</td>
+<td><a href="https://www.rabbitmq.com/docs/consumer-prefetch">RabbitMQ consumer prefetch</a></td>
+</tr>
+<tr>
+<td><code>ordered</code></td>
+<td>boolean</td>
+<td>false</td>
+<td>Process deliveries one at a time in delivery order</td>
+<td><a href="adapters/rabbitmq.html#acknowledgements-and-ordering">Acknowledgements and ordering</a></td>
+</tr>
+<tr>
+<td><code>consumer_tag</code></td>
+<td>string</td>
+<td>generated by the broker</td>
+<td>Consumer name in management tools</td>
+<td><a href="https://www.rabbitmq.com/docs/consumers#consumer-tags">RabbitMQ consumer tags</a></td>
+</tr>
+</tbody></table>
+<h4 id="rabbitmqsinksettings"><code>RabbitMqSinkSettings</code></h4>
+<p>Built with <code>RabbitMq::sink_from</code>, or <code>RabbitMq::dead_letter_sink_from</code> for a dead-letter sink.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+<th>Reference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>exchange</code></td>
+<td>string</td>
+<td><code>&quot;&quot;</code>, the default exchange</td>
+<td>Exchange to publish to</td>
+<td><a href="adapters/rabbitmq.html#publication">Publication</a></td>
+</tr>
+<tr>
+<td><code>routing_key</code></td>
+<td>string</td>
+<td>required</td>
+<td>Routing key of outputs that set none</td>
+<td><a href="adapters/rabbitmq.html#publication">Publication</a></td>
+</tr>
+<tr>
+<td><code>persistent</code></td>
+<td>boolean</td>
+<td>true</td>
+<td>Persistent delivery mode</td>
+<td><a href="https://www.rabbitmq.com/docs/publishers#message-properties">RabbitMQ message properties</a></td>
+</tr>
+<tr>
+<td><code>mandatory</code></td>
+<td>boolean</td>
+<td>true</td>
+<td>Fail publications that no queue receives</td>
+<td><a href="https://www.rabbitmq.com/docs/publishers#unroutable">RabbitMQ unroutable messages</a></td>
+</tr>
+<tr>
+<td><code>max_pending</code></td>
+<td>integer</td>
+<td>1000</td>
+<td>Messages awaiting their publisher confirm before publication waits</td>
+<td><a href="https://www.rabbitmq.com/docs/publishers#data-safety">RabbitMQ publisher confirms</a></td>
+</tr>
+</tbody></table>
+<h3 id="sqs">SQS</h3>
+<h4 id="sqssettings"><code>SqsSettings</code></h4>
+<p>Converted with <code>Sqs::from</code>. Every key is optional; without them the AWS
+default region and credential chains apply.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+<th>Reference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>region</code></td>
+<td>string</td>
+<td>default region chain</td>
+<td>AWS region</td>
+<td><a href="https://docs.aws.amazon.com/sdkref/latest/guide/file-format.html">AWS shared config files</a></td>
+</tr>
+<tr>
+<td><code>endpoint_url</code></td>
+<td>string</td>
+<td>regional endpoint</td>
+<td>Endpoint replacing the regional one, such as a local emulator</td>
+<td><a href="adapters/sqs.html#configuration">Configuration</a></td>
+</tr>
+<tr>
+<td><code>profile</code></td>
+<td>string</td>
+<td><code>default</code></td>
+<td>Profile of the shared AWS config and credentials files</td>
+<td><a href="https://docs.aws.amazon.com/sdkref/latest/guide/file-format.html">AWS shared config files</a></td>
+</tr>
+<tr>
+<td><code>credentials</code></td>
+<td>table</td>
+<td>default credential chain</td>
+<td>Static <code>access_key_id</code>, <code>secret_access_key</code>, and optional <code>session_token</code>; pass them through the environment</td>
+<td><a href="https://docs.aws.amazon.com/sdkref/latest/guide/file-format.html">AWS shared config files</a></td>
+</tr>
+</tbody></table>
+<h4 id="sqssourcesettings"><code>SqsSourceSettings</code></h4>
+<p>Built with <code>Sqs::source_from</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+<th>Reference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>queue_url</code></td>
+<td>string</td>
+<td>required</td>
+<td>Queue URL</td>
+<td><a href="adapters/sqs.html#configuration">Configuration</a></td>
+</tr>
+<tr>
+<td><code>max_messages</code></td>
+<td>integer</td>
+<td>10</td>
+<td>Messages per receive request, 1 to 10</td>
+<td>SQS <a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/APIReference/API_ReceiveMessage.html"><code>MaxNumberOfMessages</code></a></td>
+</tr>
+<tr>
+<td><code>wait_time</code></td>
+<td>duration</td>
+<td><code>&quot;20s&quot;</code></td>
+<td>Long-polling wait per receive request</td>
+<td>SQS <a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/APIReference/API_ReceiveMessage.html"><code>WaitTimeSeconds</code></a></td>
+</tr>
+<tr>
+<td><code>visibility_timeout</code></td>
+<td>duration</td>
+<td><code>&quot;30s&quot;</code></td>
+<td>Time a received message stays hidden, extended while it is processed</td>
+<td>SQS <a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/APIReference/API_ReceiveMessage.html"><code>VisibilityTimeout</code></a></td>
+</tr>
+<tr>
+<td><code>ack_retry</code></td>
+<td>table</td>
+<td>5 attempts, <code>&quot;100ms&quot;</code> to <code>&quot;2s&quot;</code></td>
+<td>Retries of message deletion</td>
+<td><a href="adapters/sqs.html#acknowledgements-and-ordering">Acknowledgements and ordering</a></td>
+</tr>
+</tbody></table>
+<h4 id="sqssinksettings"><code>SqsSinkSettings</code></h4>
+<p>Built with <code>Sqs::sink_from</code>, or <code>Sqs::dead_letter_sink_from</code> for a dead-letter sink.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+<th>Reference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>queue_url</code></td>
+<td>string</td>
+<td>required</td>
+<td>Queue URL</td>
+<td><a href="adapters/sqs.html#publication">Publication</a></td>
+</tr>
+</tbody></table>
+<h3 id="pubsub">Pub/Sub</h3>
+<h4 id="pubsubsettings"><code>PubSubSettings</code></h4>
+<p>Converted with <code>PubSub::from</code>. Every key is optional; without them
+Application Default Credentials and the global endpoint apply.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+<th>Reference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>endpoint</code></td>
+<td>string</td>
+<td>global endpoint</td>
+<td>Endpoint, such as the emulator&#39;s</td>
+<td><a href="https://docs.cloud.google.com/pubsub/docs/emulator">Pub/Sub emulator</a></td>
+</tr>
+<tr>
+<td><code>anonymous</code></td>
+<td>boolean</td>
+<td>false</td>
+<td>Send no credentials, for the emulator</td>
+<td><a href="https://docs.cloud.google.com/pubsub/docs/emulator">Pub/Sub emulator</a></td>
+</tr>
+<tr>
+<td><code>service_account_key_file</code></td>
+<td>string</td>
+<td>Application Default Credentials</td>
+<td>JSON key file of a service account</td>
+<td><a href="https://docs.cloud.google.com/docs/authentication/application-default-credentials">Application Default Credentials</a></td>
+</tr>
+</tbody></table>
+<h4 id="pubsubsourcesettings"><code>PubSubSourceSettings</code></h4>
+<p>Built with <code>PubSub::source_from</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+<th>Reference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>subscription</code></td>
+<td>string</td>
+<td>required</td>
+<td>Subscription, <code>projects/&lt;project&gt;/subscriptions/&lt;name&gt;</code></td>
+<td><a href="adapters/pubsub.html#configuration">Configuration</a></td>
+</tr>
+<tr>
+<td><code>max_outstanding_messages</code></td>
+<td>integer</td>
+<td>1000</td>
+<td>Messages received and not yet acknowledged</td>
+<td><a href="https://docs.cloud.google.com/pubsub/docs/flow-control-messages">Pub/Sub flow control</a></td>
+</tr>
+<tr>
+<td><code>max_outstanding_bytes</code></td>
+<td>integer</td>
+<td>104857600</td>
+<td>Bytes received and not yet acknowledged</td>
+<td><a href="https://docs.cloud.google.com/pubsub/docs/flow-control-messages">Pub/Sub flow control</a></td>
+</tr>
+<tr>
+<td><code>ack_deadline</code></td>
+<td>duration</td>
+<td><code>&quot;60s&quot;</code></td>
+<td>Acknowledgement deadline the client extends</td>
+<td><a href="https://docs.cloud.google.com/pubsub/docs/lease-management">Pub/Sub lease management</a></td>
+</tr>
+<tr>
+<td><code>max_lease</code></td>
+<td>duration</td>
+<td><code>&quot;1h&quot;</code></td>
+<td>Longest time the client keeps extending a message&#39;s deadline</td>
+<td><a href="https://docs.cloud.google.com/pubsub/docs/lease-management">Pub/Sub lease management</a></td>
+</tr>
+</tbody></table>
+<h4 id="pubsubsinksettings"><code>PubSubSinkSettings</code></h4>
+<p>Built with <code>PubSub::sink_from</code>, or <code>PubSub::dead_letter_sink_from</code> for a dead-letter sink.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+<th>Reference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>topic</code></td>
+<td>string</td>
+<td>required</td>
+<td>Topic, <code>projects/&lt;project&gt;/topics/&lt;name&gt;</code></td>
+<td><a href="adapters/pubsub.html#publication">Publication</a></td>
+</tr>
+<tr>
+<td><code>batch_delay</code></td>
+<td>duration</td>
+<td><code>&quot;10ms&quot;</code></td>
+<td>Time a batch waits for more messages</td>
+<td><a href="https://docs.cloud.google.com/pubsub/docs/batch-messaging">Pub/Sub batch messaging</a></td>
+</tr>
+</tbody></table>
+<h3 id="azure-service-bus">Azure Service Bus</h3>
+<h4 id="servicebussettings"><code>ServiceBusSettings</code></h4>
+<p>Converted with <code>ServiceBus::try_from</code>. Set either <code>connection_string</code> or
+<code>namespace</code> with one credential.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+<th>Reference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>connection_string</code></td>
+<td>string</td>
+<td>none</td>
+<td>Connection string as the Azure portal shows it; pass it through the environment</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/service-bus-messaging/service-bus-sas">Service Bus SAS</a></td>
+</tr>
+<tr>
+<td><code>namespace</code></td>
+<td>string</td>
+<td>none</td>
+<td>Namespace host, such as <code>contoso.servicebus.windows.net</code></td>
+<td><a href="adapters/servicebus.html#configuration">Configuration</a></td>
+</tr>
+<tr>
+<td><code>shared_access_key</code></td>
+<td>table</td>
+<td>none</td>
+<td>Shared access policy <code>name</code> and its <code>key</code>; pass the key through the environment</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/service-bus-messaging/service-bus-sas">Service Bus SAS</a></td>
+</tr>
+<tr>
+<td><code>shared_access_signature</code></td>
+<td>string</td>
+<td>none</td>
+<td>Signed token, <code>SharedAccessSignature sr=...</code></td>
+<td><a href="https://learn.microsoft.com/en-us/azure/service-bus-messaging/service-bus-sas">Service Bus SAS</a></td>
+</tr>
+<tr>
+<td><code>emulator</code></td>
+<td>boolean</td>
+<td>false</td>
+<td>Plain AMQP to port 5672, as the emulator requires</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/service-bus-messaging/overview-emulator">Service Bus emulator</a></td>
+</tr>
+</tbody></table>
+<h4 id="servicebussourcesettings"><code>ServiceBusSourceSettings</code></h4>
+<p>Built with <code>ServiceBus::source_from</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+<th>Reference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>entity_path</code></td>
+<td>string</td>
+<td>required</td>
+<td>Queue, <code>topic/Subscriptions/name</code>, or a dead-letter subqueue</td>
+<td><a href="adapters/servicebus.html#configuration">Configuration</a></td>
+</tr>
+<tr>
+<td><code>prefetch</code></td>
+<td>integer</td>
+<td>10</td>
+<td>Messages sent ahead of <code>receive</code>, each locked from when it is sent</td>
+<td><a href="https://learn.microsoft.com/en-us/azure/service-bus-messaging/service-bus-prefetch">Service Bus prefetch</a></td>
+</tr>
+</tbody></table>
+<h4 id="servicebussinksettings"><code>ServiceBusSinkSettings</code></h4>
+<p>Built with <code>ServiceBus::sink_from</code>, or <code>ServiceBus::dead_letter_sink_from</code> for a dead-letter sink.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+<th>Reference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>entity_path</code></td>
+<td>string</td>
+<td>required</td>
+<td>Queue or topic to send to</td>
+<td><a href="adapters/servicebus.html#publication">Publication</a></td>
+</tr>
+<tr>
+<td><code>max_pending</code></td>
+<td>integer</td>
+<td>1000</td>
+<td>Messages sent and not yet accepted before publication waits</td>
+<td><a href="adapters/servicebus.html#publication">Publication</a></td>
+</tr>
+</tbody></table>
+<h3 id="http">HTTP</h3>
+<h4 id="httpclientsettings"><code>HttpClientSettings</code></h4>
+<p>Converted with <code>HttpClient::from</code>. Every key is optional.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+<th>Reference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>headers</code></td>
+<td>table of strings</td>
+<td>none</td>
+<td>Headers of every request</td>
+<td><a href="adapters/http.html#sink-configuration">Sink configuration</a></td>
+</tr>
+<tr>
+<td><code>timeout</code></td>
+<td>duration</td>
+<td><code>&quot;30s&quot;</code></td>
+<td>Limit for one request attempt</td>
+<td><a href="adapters/http.html#sink-configuration">Sink configuration</a></td>
+</tr>
+<tr>
+<td><code>bearer_token</code></td>
+<td>string</td>
+<td>none</td>
+<td><code>Authorization: Bearer</code> token; pass it through the environment</td>
+<td><a href="https://www.rfc-editor.org/rfc/rfc6750">RFC 6750</a></td>
+</tr>
+<tr>
+<td><code>basic_auth</code></td>
+<td>table</td>
+<td>none</td>
+<td><code>username</code> and <code>password</code> for <code>Authorization: Basic</code>; not with <code>bearer_token</code></td>
+<td><a href="https://www.rfc-editor.org/rfc/rfc7617">RFC 7617</a></td>
+</tr>
+</tbody></table>
+<h4 id="httpsinksettings"><code>HttpSinkSettings</code></h4>
+<p>Built with <code>HttpClient::sink_from</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+<th>Reference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>url</code></td>
+<td>string</td>
+<td>required</td>
+<td>Absolute <code>http</code> or <code>https</code> URL</td>
+<td><a href="adapters/http.html#sink-configuration">Sink configuration</a></td>
+</tr>
+<tr>
+<td><code>method</code></td>
+<td><code>post</code>, <code>put</code>, <code>patch</code></td>
+<td><code>post</code></td>
+<td>Request method</td>
+<td><a href="adapters/http.html#sink-configuration">Sink configuration</a></td>
+</tr>
+<tr>
+<td><code>headers</code></td>
+<td>table of strings</td>
+<td>the client&#39;s headers</td>
+<td>Headers of this sink&#39;s requests, replacing the client&#39;s of the same name</td>
+<td><a href="adapters/http.html#sink-configuration">Sink configuration</a></td>
+</tr>
+<tr>
+<td><code>timeout</code></td>
+<td>duration</td>
+<td>the client&#39;s timeout</td>
+<td>Limit for one request attempt</td>
+<td><a href="adapters/http.html#sink-configuration">Sink configuration</a></td>
+</tr>
+</tbody></table>
+<h4 id="httpsourcesettings"><code>HttpSourceSettings</code></h4>
+<p>Converted with <code>HttpSource::try_from</code>, which binds the listener.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+<th>Reference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>bind</code></td>
+<td>string</td>
+<td>required</td>
+<td>Listen address, such as <code>&quot;0.0.0.0:8080&quot;</code>; port 0 picks a free port</td>
+<td><a href="adapters/http.html#server-configuration">Server configuration</a></td>
+</tr>
+<tr>
+<td><code>max_body_bytes</code></td>
+<td>integer</td>
+<td>1048576</td>
+<td>Largest accepted request body</td>
+<td><a href="adapters/http.html#server-configuration">Server configuration</a></td>
+</tr>
+<tr>
+<td><code>response</code></td>
+<td><code>ack</code>, <code>receive</code></td>
+<td><code>ack</code></td>
+<td>When the server answers a request</td>
+<td><a href="adapters/http.html#response-timing">Response timing</a></td>
+</tr>
+</tbody></table>
+
+      <p class="source"><a href="configuration.md">Markdown</a> · <a href="https://github.com/cafeal/beave-rs/blob/main/docs/configuration.md">Source on GitHub</a></p>
+    </main>
+  </div>
+  <script>
+    if (matchMedia("(max-width: 860px)").matches) document.querySelector(".toc details").open = false;
+  </script>
+
+  <footer class="foot">
+    <div class="wrap">MIT license · <a href="https://github.com/cafeal/beave-rs">GitHub</a> · <a href="https://crates.io/crates/beavers">crates.io</a> · <a href="https://docs.rs/beavers">docs.rs</a> · <a href="../llms.txt">llms.txt</a></div>
+  </footer>
+</body>
+</html>
