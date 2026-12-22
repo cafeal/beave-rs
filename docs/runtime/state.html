@@ -50,14 +50,14 @@ symbol. It takes its state as a second parameter and is registered with
 }
 
 <span class="hljs-keyword">let</span> <span class="hljs-variable">counts</span> = InMemoryState::&lt;Count&gt;::<span class="hljs-title function_ invoke__">new</span>();
-App::<span class="hljs-title function_ invoke__">new</span>().<span class="hljs-title function_ invoke__">subscription</span>(Subscription::<span class="hljs-title function_ invoke__">new_emitting</span>(
+App::<span class="hljs-title function_ invoke__">new</span>().<span class="hljs-title function_ invoke__">subscription</span>(Subscription::<span class="hljs-title function_ invoke__">new</span>(
     <span class="hljs-string">&quot;tenth-order&quot;</span>,
     orders,
     alerts,
     <span class="hljs-title function_ invoke__">stateful</span>(counts, count),
 ));
-</code></pre><p><code>stateful</code> registers wherever a handler does, with <code>App::subscribe</code>,
-<code>Subscription::new</code>, and <code>Subscription::new_emitting</code>. The input and output
+</code></pre><p><code>stateful</code> registers wherever a handler does, with <code>App::subscribe</code> and
+<code>Subscription::new</code>. The input and output
 shapes are chosen as for other <a href="handlers.html">handlers</a>: the first parameter is
 the record or its value, and the result is a plain value or the sink&#39;s
 publish type.</p>

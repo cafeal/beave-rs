@@ -24,7 +24,7 @@ async fn count(order: Order, mut count: State<Count>) -> Result<Emit<Alert>> {
 }
 
 let counts = InMemoryState::<Count>::new();
-App::new().subscription(Subscription::new_emitting(
+App::new().subscription(Subscription::new(
     "tenth-order",
     orders,
     alerts,
@@ -32,8 +32,8 @@ App::new().subscription(Subscription::new_emitting(
 ));
 ```
 
-`stateful` registers wherever a handler does, with `App::subscribe`,
-`Subscription::new`, and `Subscription::new_emitting`. The input and output
+`stateful` registers wherever a handler does, with `App::subscribe` and
+`Subscription::new`. The input and output
 shapes are chosen as for other [handlers](handlers.md): the first parameter is
 the record or its value, and the result is a plain value or the sink's
 publish type.

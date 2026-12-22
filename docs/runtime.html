@@ -95,7 +95,7 @@ retry policies have already been constructed:</p>
     .<span class="hljs-title function_ invoke__">run</span>()
     .<span class="hljs-keyword">await</span>?;
 </code></pre><p>Every subscription has a required name, passed as the first argument of
-<code>Subscription::new</code>, <code>Subscription::new_emitting</code>, and <code>App::subscribe</code>. The name appears in subscription errors, dead letters, spans,
+<code>Subscription::new</code> and <code>App::subscribe</code>. The name appears in subscription errors, dead letters, spans,
 and metric labels, so it must be non-empty and unique within an <code>App</code>; an empty
 or duplicate name fails validation before any subscription starts.</p>
 <p>Registration constructs the application. Processing starts in <code>run()</code>.</p>
@@ -292,8 +292,9 @@ broker-specific sources and sinks built from a connection handle, such as
 acknowledgement semantics.</p>
 <h2 id="per-message-lifecycle">Per-message lifecycle</h2>
 <pre><code class="hljs language-text">receive → decode → pre_handler → handler → post_handler → prepare all outputs → submit → complete → ACK
-</code></pre><p>Use <code>Subscription::new_emitting</code> to register a handler returning
-<code>Result&lt;Emit&lt;T&gt;&gt;</code>. <code>Emit::None</code> emits nothing, <code>One</code> emits one value, and <code>Many</code>
+</code></pre><p>A handler returning <code>Result&lt;Emit&lt;T&gt;&gt;</code> registers with the same
+<code>Subscription::new</code> or <code>App::subscribe</code>; whether its result is one output or an
+<code>Emit</code> is inferred from its return type and the sink. <code>Emit::None</code> emits nothing, <code>One</code> emits one value, and <code>Many</code>
 emits several. A regular <code>Vec&lt;T&gt;</code> remains a single payload. With <code>Many</code>, outputs
 are published sequentially and the input is acknowledged only after all succeed.
 With no outputs, successful processing can proceed directly to ACK.</p>
