@@ -2,6 +2,8 @@
 
 # beave-rs
 
+**Website and guides: <https://cafeal.github.io/beave-rs/>**
+
 [![crates.io](https://img.shields.io/crates/v/beavers.svg)](https://crates.io/crates/beavers)
 [![docs.rs](https://img.shields.io/docsrs/beavers)](https://docs.rs/beavers)
 [![CI](https://github.com/cafeal/beave-rs/actions/workflows/ci.yml/badge.svg)](https://github.com/cafeal/beave-rs/actions/workflows/ci.yml)
@@ -147,9 +149,9 @@ and the error policy.
 - [Versioning and releases](docs/releasing.md)
 - [API reference on docs.rs](https://docs.rs/beavers)
 
-The guides are also published at <https://cafeal.github.io/beave-rs/>. Each
-page's Markdown source is available at the page URL with `.html` replaced by
-`.md`, and [`llms.txt`](https://cafeal.github.io/beave-rs/llms.txt) lists them
+The guides are also published on the [website](https://cafeal.github.io/beave-rs/).
+Each page's Markdown source is available at the page URL with `.html` replaced
+by `.md`, and [`llms.txt`](https://cafeal.github.io/beave-rs/llms.txt) lists them
 all for language-model tools.
 
 ## Development
