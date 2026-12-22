@@ -19,6 +19,9 @@ Topic guides cover the rest of the runtime:
 
 ## Registration and configuration
 
+To read these settings from a configuration file instead, see
+[Configuration files](configuration.md).
+
 Use `App::subscribe(name, source, sink, handler)` for defaults, or register a configured
 `Subscription`. The following sketch assumes application-specific components and
 retry policies have already been constructed:

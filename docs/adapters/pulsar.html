@@ -24,7 +24,7 @@
 
   <div class="wrap layout">
     <nav class="toc" aria-label="Guides">
-<details open><summary>Guides</summary><ul><li><a href="../index.html">Guides</a></li></ul><p class="toc-group">Using beave-rs</p><ul><li><a href="../architecture.html">Architecture</a></li><li><a href="../runtime.html">Runtime guide</a><ul><li><a href="../runtime/handlers.html">Handlers</a></li><li><a href="../runtime/middleware.html">Middleware</a></li><li><a href="../runtime/errors.html">Errors and retries</a></li><li><a href="../runtime/tombstones.html">Tombstones</a></li><li><a href="../runtime/transactions.html">Transactions</a></li><li><a href="../runtime/observability.html">Observability</a></li><li><a href="../runtime/health.html">Health checks</a></li><li><a href="../runtime/state.html">State</a></li></ul></li><li><a href="../adapters.html">Adapters</a><ul><li><a href="local.html">Local adapters</a></li><li><a href="channel.html">Channel</a></li><li><a href="kafka.html">Kafka</a></li><li><a href="pulsar.html" aria-current="page">Pulsar</a></li><li><a href="rabbitmq.html">RabbitMQ</a></li><li><a href="sqs.html">SQS</a></li><li><a href="pubsub.html">Pub/Sub</a></li><li><a href="servicebus.html">Azure Service Bus</a></li><li><a href="http.html">HTTP</a></li></ul></li><li><a href="../codecs.html">Codecs</a><ul><li><a href="../codecs/json.html">JSON</a></li><li><a href="../codecs/raw-bytes.html">Raw bytes</a></li><li><a href="../codecs/utf8.html">UTF-8</a></li><li><a href="../codecs/protobuf.html">Protobuf</a></li><li><a href="../codecs/avro.html">Avro</a></li><li><a href="../codecs/msgpack.html">MessagePack</a></li><li><a href="../codecs/cbor.html">CBOR</a></li><li><a href="../codecs/wrappers.html">Codec wrappers</a><ul><li><a href="../codecs/wrappers/base64.html">Base64</a></li><li><a href="../codecs/wrappers/gzip.html">Gzip</a></li><li><a href="../codecs/wrappers/zstd.html">Zstd</a></li></ul></li></ul></li><li><a href="../testing.html">Testing</a></li><li><a href="../dead-letter-handling.html">Handling dead letters</a></li><li><a href="../monitoring-and-alerting/index.html">Monitoring and alerting</a><ul><li><a href="../monitoring-and-alerting/kubernetes.html">Kubernetes</a></li><li><a href="../monitoring-and-alerting/aws.html">AWS</a></li><li><a href="../monitoring-and-alerting/gcp.html">Google Cloud</a></li><li><a href="../monitoring-and-alerting/azure.html">Azure</a></li></ul></li></ul><p class="toc-group">Contributing</p><ul><li><a href="../development.html">Local development brokers</a></li><li><a href="../plan.html">Design plan</a></li><li><a href="../releasing.html">Versioning and releases</a></li></ul></details>
+<details open><summary>Guides</summary><ul><li><a href="../index.html">Guides</a></li></ul><p class="toc-group">Using beave-rs</p><ul><li><a href="../architecture.html">Architecture</a></li><li><a href="../runtime.html">Runtime guide</a><ul><li><a href="../runtime/handlers.html">Handlers</a></li><li><a href="../runtime/middleware.html">Middleware</a></li><li><a href="../runtime/errors.html">Errors and retries</a></li><li><a href="../runtime/tombstones.html">Tombstones</a></li><li><a href="../runtime/transactions.html">Transactions</a></li><li><a href="../runtime/observability.html">Observability</a></li><li><a href="../runtime/health.html">Health checks</a></li><li><a href="../runtime/state.html">State</a></li></ul></li><li><a href="../configuration.html">Configuration files</a></li><li><a href="../adapters.html">Adapters</a><ul><li><a href="local.html">Local adapters</a></li><li><a href="channel.html">Channel</a></li><li><a href="kafka.html">Kafka</a></li><li><a href="pulsar.html" aria-current="page">Pulsar</a></li><li><a href="rabbitmq.html">RabbitMQ</a></li><li><a href="sqs.html">SQS</a></li><li><a href="pubsub.html">Pub/Sub</a></li><li><a href="servicebus.html">Azure Service Bus</a></li><li><a href="http.html">HTTP</a></li></ul></li><li><a href="../codecs.html">Codecs</a><ul><li><a href="../codecs/json.html">JSON</a></li><li><a href="../codecs/raw-bytes.html">Raw bytes</a></li><li><a href="../codecs/utf8.html">UTF-8</a></li><li><a href="../codecs/protobuf.html">Protobuf</a></li><li><a href="../codecs/avro.html">Avro</a></li><li><a href="../codecs/msgpack.html">MessagePack</a></li><li><a href="../codecs/cbor.html">CBOR</a></li><li><a href="../codecs/wrappers.html">Codec wrappers</a><ul><li><a href="../codecs/wrappers/base64.html">Base64</a></li><li><a href="../codecs/wrappers/gzip.html">Gzip</a></li><li><a href="../codecs/wrappers/zstd.html">Zstd</a></li></ul></li></ul></li><li><a href="../testing.html">Testing</a></li><li><a href="../dead-letter-handling.html">Handling dead letters</a></li><li><a href="../monitoring-and-alerting/index.html">Monitoring and alerting</a><ul><li><a href="../monitoring-and-alerting/kubernetes.html">Kubernetes</a></li><li><a href="../monitoring-and-alerting/aws.html">AWS</a></li><li><a href="../monitoring-and-alerting/gcp.html">Google Cloud</a></li><li><a href="../monitoring-and-alerting/azure.html">Azure</a></li></ul></li></ul><p class="toc-group">Contributing</p><ul><li><a href="../development.html">Local development brokers</a></li><li><a href="../plan.html">Design plan</a></li><li><a href="../releasing.html">Versioning and releases</a></li></ul></details>
     </nav>
     <main class="doc">
 <h1 id="pulsar-adapter">Pulsar adapter</h1>
@@ -61,9 +61,18 @@ read when the source connects.</p>
 <p><code>subscription_type</code> selects a <code>PulsarSubscriptionType</code> and defaults to
 <code>Shared</code>. <code>buffer_size</code> is the number of messages each partition&#39;s consumer
 prefetches, 100 by default. A new subscription starts at the latest message.</p>
+<p><code>initial_position</code> sets where a new subscription starts, <code>Latest</code> by default;
+an existing subscription keeps its position. <code>consumer_name</code> names each
+partition&#39;s consumer.</p>
 <p><code>Pulsar::token</code> supplies a JWT, while <code>Pulsar::authentication</code> accepts a
 general <code>PulsarAuthentication</code> with a Pulsar authentication method name and
-credential bytes. Leave both unset for an unauthenticated broker.</p>
+credential bytes. Leave both unset for an unauthenticated broker.
+<code>tls_trust_certs_file</code> verifies <code>pulsar+ssl://</code> brokers against the CA
+certificates in a PEM file, read when the client connects, instead of the
+system&#39;s trusted certificates; <code>tls_allow_insecure_connection</code> skips
+verification for local development only.</p>
+<p>To build the handle, sources, and sinks from a configuration file, see
+<a href="../configuration.html">Configuration files</a>.</p>
 <p>Build a sink from the same handle. <code>prepare</code> accepts a <code>PulsarPublish&lt;T&gt;</code>,
 encodes the typed value once, and returns a cloneable <code>PulsarPrepared</code> payload.
 Set the key, ordering key, event time, and user properties before preparation:</p>
@@ -79,7 +88,9 @@ output.properties.<span class="hljs-title function_ invoke__">insert</span>(<spa
 sink.<span class="hljs-title function_ invoke__">publish</span>(&amp;prepared).<span class="hljs-keyword">await</span>?;
 # Ok::&lt;(), beavers::BoxError&gt;(())
 </code></pre><p><code>producer_name</code> names each partition&#39;s producer; by default the broker assigns
-names.</p>
+names. <code>compression</code> compresses messages with a <code>PulsarCompression</code>, and
+<code>batching</code> sends them in batches bounded by a <code>PulsarBatching</code>&#39;s message count,
+size, and delay; both are off by default.</p>
 <h2 id="records">Records</h2>
 <p>The codec applies to the payload. <code>PulsarMessage::decode</code> returns a
 <code>PulsarRecord&lt;T&gt;</code> with top-level <code>value</code>, <code>key</code>, <code>properties</code>, and <code>event_time</code>

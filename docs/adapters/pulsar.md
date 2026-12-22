@@ -45,9 +45,20 @@ read when the source connects.
 `Shared`. `buffer_size` is the number of messages each partition's consumer
 prefetches, 100 by default. A new subscription starts at the latest message.
 
+`initial_position` sets where a new subscription starts, `Latest` by default;
+an existing subscription keeps its position. `consumer_name` names each
+partition's consumer.
+
 `Pulsar::token` supplies a JWT, while `Pulsar::authentication` accepts a
 general `PulsarAuthentication` with a Pulsar authentication method name and
 credential bytes. Leave both unset for an unauthenticated broker.
+`tls_trust_certs_file` verifies `pulsar+ssl://` brokers against the CA
+certificates in a PEM file, read when the client connects, instead of the
+system's trusted certificates; `tls_allow_insecure_connection` skips
+verification for local development only.
+
+To build the handle, sources, and sinks from a configuration file, see
+[Configuration files](../configuration.md).
 
 Build a sink from the same handle. `prepare` accepts a `PulsarPublish<T>`,
 encodes the typed value once, and returns a cloneable `PulsarPrepared` payload.
@@ -68,7 +79,9 @@ sink.publish(&prepared).await?;
 ```
 
 `producer_name` names each partition's producer; by default the broker assigns
-names.
+names. `compression` compresses messages with a `PulsarCompression`, and
+`batching` sends them in batches bounded by a `PulsarBatching`'s message count,
+size, and delay; both are off by default.
 
 ## Records
 

@@ -139,6 +139,7 @@ and the error policy.
 - [Monitoring and alerting](docs/monitoring-and-alerting/README.md)
 - [Testing handlers](docs/testing.md)
 - [Runtime behavior, configuration, and limitations](docs/runtime.md)
+- [Configuration files and environment variables](docs/configuration.md)
 - [Design plan and roadmap](docs/plan.md)
 - [Local development brokers](docs/development.md)
 - [Versioning and releases](docs/releasing.md)

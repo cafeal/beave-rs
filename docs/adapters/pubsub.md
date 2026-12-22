@@ -73,6 +73,13 @@ let sink = pubsub
     .batch_delay(Duration::from_millis(50));
 ```
 
+`service_account_key_file` authenticates as the service account whose JSON key
+file is at the given path, read when the first client is created, instead of
+Application Default Credentials.
+
+To build the handle, sources, and sinks from a configuration file, see
+[Configuration files](../configuration.md).
+
 ## Records
 
 `PubSubRecord<T>` is the decoded input and `PubSubPublish<T>` the output. The

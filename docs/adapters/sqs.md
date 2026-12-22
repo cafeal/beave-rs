@@ -53,6 +53,13 @@ The source receives with long polling. Its `max_messages` (1 to 10, default
 `visibility_timeout`, 30 seconds by default, is requested with every receive and
 overrides the queue's own default.
 
+`profile` reads the region and credentials of a named profile in the shared
+AWS configuration files instead of the default profile; an explicit `region`
+or `credentials` still takes precedence.
+
+To build the handle, sources, and sinks from a configuration file, see
+[Configuration files](../configuration.md).
+
 ## Records
 
 `SqsRecord<T>` is the decoded input and `SqsPublish<T>` the output. The codec
