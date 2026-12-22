@@ -7,6 +7,11 @@ project follows the versioning policy in
 
 ## [Unreleased]
 
+## [0.0.4] - 2026-12-22
+
+A preview for trying the API. `0.1.0` will be the first release intended for
+use.
+
 ### Changed
 
 - `KafkaSourceSettings::topics` also deserializes from a comma-separated string,
