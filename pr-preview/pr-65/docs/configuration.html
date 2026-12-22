@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Configuration files - beave-rs</title>
+  <meta name="description" content="A lightweight Rust message processing framework built around typed handlers.">
+  <meta name="color-scheme" content="light dark">
+  <link rel="stylesheet" href="../style.css">
+  <link rel="alternate" type="text/markdown" href="configuration.md">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-inner">
+      <a class="name" href="../">beave-rs</a>
+      <nav>
+        <a href="index.html" aria-current="true">Guides</a>
+        <a href="https://docs.rs/beavers">docs.rs</a>
+        <a href="https://crates.io/crates/beavers">crates.io</a>
+        <a href="https://github.com/cafeal/beave-rs">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap layout">
+    <nav class="toc" aria-label="Guides">
+<details open><summary>Guides</summary><ul><li><a href="index.html">Guides</a></li></ul><p class="toc-group">Using beave-rs</p><ul><li><a href="architecture.html">Architecture</a></li><li><a href="runtime.html">Runtime guide</a><ul><li><a href="runtime/handlers.html">Handlers</a></li><li><a href="runtime/middleware.html">Middleware</a></li><li><a href="runtime/errors.html">Errors and retries</a></li><li><a href="runtime/tombstones.html">Tombstones</a></li><li><a href="runtime/transactions.html">Transactions</a></li><li><a href="runtime/observability.html">Observability</a></li><li><a href="runtime/health.html">Health checks</a></li><li><a href="runtime/state.html">State</a></li></ul></li><li><a href="configuration.html" aria-current="page">Configuration files</a></li><li><a href="adapters.html">Adapters</a><ul><li><a href="adapters/local.html">Local adapters</a></li><li><a href="adapters/channel.html">Channel</a></li><li><a href="adapters/kafka.html">Kafka</a></li><li><a href="adapters/pulsar.html">Pulsar</a></li><li><a href="adapters/rabbitmq.html">RabbitMQ</a></li><li><a href="adapters/sqs.html">SQS</a></li><li><a href="adapters/pubsub.html">Pub/Sub</a></li><li><a href="adapters/servicebus.html">Azure Service Bus</a></li><li><a href="adapters/http.html">HTTP</a></li></ul></li><li><a href="codecs.html">Codecs</a><ul><li><a href="codecs/json.html">JSON</a></li><li><a href="codecs/raw-bytes.html">Raw bytes</a></li><li><a href="codecs/utf8.html">UTF-8</a></li><li><a href="codecs/protobuf.html">Protobuf</a></li><li><a href="codecs/avro.html">Avro</a></li><li><a href="codecs/msgpack.html">MessagePack</a></li><li><a href="codecs/cbor.html">CBOR</a></li><li><a href="codecs/wrappers.html">Codec wrappers</a><ul><li><a href="codecs/wrappers/base64.html">Base64</a></li><li><a href="codecs/wrappers/gzip.html">Gzip</a></li><li><a href="codecs/wrappers/zstd.html">Zstd</a></li></ul></li></ul></li><li><a href="testing.html">Testing</a></li><li><a href="dead-letter-handling.html">Handling dead letters</a></li><li><a href="monitoring-and-alerting/index.html">Monitoring and alerting</a><ul><li><a href="monitoring-and-alerting/kubernetes.html">Kubernetes</a></li><li><a href="monitoring-and-alerting/aws.html">AWS</a></li><li><a href="monitoring-and-alerting/gcp.html">Google Cloud</a></li><li><a href="monitoring-and-alerting/azure.html">Azure</a></li></ul></li></ul><p class="toc-group">Contributing</p><ul><li><a href="development.html">Local development brokers</a></li><li><a href="plan.html">Design plan</a></li><li><a href="releasing.html">Versioning and releases</a></li></ul></details>
+    </nav>
+    <main class="doc">
+<h1 id="configuration-files">Configuration files</h1>
+<p>Every adapter handle, source, and sink, and every <code>Subscription</code>, has a
+settings type that <code>serde</code> deserializes. An application keeps connection
+details and tuning in a file and environment variables, and builds its
+pipeline from them instead of wiring each value into a builder method.
+Handlers, codecs, and which source feeds which sink stay in Rust.</p>
+<p>beavers does not read files or the environment itself. The application puts
+the settings types it needs in a struct of its own, in the shape it wants its
+file to have, and loads that struct with any <code>serde</code> loader. The examples use
+the <a href="https://crates.io/crates/config"><code>config</code></a> crate, which merges a file
+with environment variables.</p>
+<h2 id="example">Example</h2>
+<pre><code class="hljs language-toml"><span class="hljs-comment"># app.toml</span>
+<span class="hljs-section">[kafka]</span>
+<span class="hljs-attr">brokers</span> = <span class="hljs-string">&quot;broker-1:9092,broker-2:9092&quot;</span>
+<span class="hljs-attr">client_id</span> = <span class="hljs-string">&quot;billing&quot;</span>
+<span class="hljs-attr">sasl</span> = { mechanism = <span class="hljs-string">&quot;scram_sha_512&quot;</span>, username = <span class="hljs-string">&quot;billing&quot;</span> }
+<span class="hljs-attr">producer</span> = { acks = <span class="hljs-string">&quot;all&quot;</span>, compression = <span class="hljs-string">&quot;zstd&quot;</span>, linger = <span class="hljs-string">&quot;20ms&quot;</span> }
+
+<span class="hljs-section">[orders.subscription]</span>
+<span class="hljs-attr">concurrency</span> = <span class="hljs-number">8</span>
+<span class="hljs-attr">handler_retry</span> = { max_attempts = <span class="hljs-number">5</span>, initial_delay = <span class="hljs-string">&quot;200ms&quot;</span>, jitter = <span class="hljs-string">&quot;full&quot;</span> }
+<span class="hljs-attr">error_policy</span> = { decode = <span class="hljs-string">&quot;dead_letter&quot;</span> }
+
+<span class="hljs-section">[orders.source]</span>
+<span class="hljs-attr">group</span> = <span class="hljs-string">&quot;billing&quot;</span>
+<span class="hljs-attr">topics</span> = [<span class="hljs-string">&quot;orders&quot;</span>]
+<span class="hljs-attr">auto_offset_reset</span> = <span class="hljs-string">&quot;earliest&quot;</span>
+
+<span class="hljs-section">[orders.sink]</span>
+<span class="hljs-attr">topic</span> = <span class="hljs-string">&quot;invoices&quot;</span>
+</code></pre><pre><code class="hljs language-rust,ignore"><span class="hljs-keyword">use</span> beavers::{App, Json, Subscription, SubscriptionSettings};
+<span class="hljs-keyword">use</span> beavers::adapters::kafka::{Kafka, KafkaSettings, KafkaSinkSettings, KafkaSourceSettings};
+<span class="hljs-keyword">use</span> serde::Deserialize;
+
+<span class="hljs-meta">#[derive(Deserialize)]</span>
+<span class="hljs-keyword">struct</span> <span class="hljs-title class_">Settings</span> {
+    kafka: KafkaSettings,
+    orders: Orders,
+}
+
+<span class="hljs-meta">#[derive(Deserialize)]</span>
+<span class="hljs-keyword">struct</span> <span class="hljs-title class_">Orders</span> {
+    subscription: SubscriptionSettings,
+    source: KafkaSourceSettings,
+    sink: KafkaSinkSettings,
+}
+
+<span class="hljs-keyword">let</span> <span class="hljs-variable">settings</span>: Settings = config::Config::<span class="hljs-title function_ invoke__">builder</span>()
+    .<span class="hljs-title function_ invoke__">add_source</span>(config::File::<span class="hljs-title function_ invoke__">with_name</span>(<span class="hljs-string">&quot;app&quot;</span>))
+    .<span class="hljs-title function_ invoke__">add_source</span>(config::Environment::<span class="hljs-title function_ invoke__">with_prefix</span>(<span class="hljs-string">&quot;APP&quot;</span>).<span class="hljs-title function_ invoke__">separator</span>(<span class="hljs-string">&quot;__&quot;</span>))
+    .<span class="hljs-title function_ invoke__">build</span>()?
+    .<span class="hljs-title function_ invoke__">try_deserialize</span>()?;
+
+<span class="hljs-keyword">let</span> <span class="hljs-variable">kafka</span> = Kafka::<span class="hljs-title function_ invoke__">from</span>(settings.kafka);
+App::<span class="hljs-title function_ invoke__">new</span>()
+    .<span class="hljs-title function_ invoke__">subscription</span>(
+        Subscription::<span class="hljs-title function_ invoke__">new</span>(
+            <span class="hljs-string">&quot;orders&quot;</span>,
+            kafka.source_from::&lt;Json&lt;Order&gt;&gt;(settings.orders.source),
+            kafka.sink_from::&lt;Json&lt;Invoice&gt;&gt;(settings.orders.sink),
+            invoice,
+        )
+        .<span class="hljs-title function_ invoke__">settings</span>(settings.orders.subscription),
+    )
+    .<span class="hljs-title function_ invoke__">run</span>()
+    .<span class="hljs-keyword">await</span>?;
+</code></pre><p>Run it with the password in the environment:</p>
+<pre><code class="hljs language-sh">APP__KAFKA__SASL__PASSWORD=... cargo run
+</code></pre><h2 id="how-settings-apply">How settings apply</h2>
+<ul>
+<li>A handle converts from its settings with <code>From</code>, such as
+<code>Kafka::from(settings)</code>. The Service Bus handle and the HTTP source use
+<code>TryFrom</code>, because a connection string can fail to parse and a listener can
+fail to bind.</li>
+<li>A handle builds sources and sinks from settings with <code>source_from</code> and
+<code>sink_from</code>, the settings counterparts of <code>source</code> and <code>sink</code>. They decode
+and encode with the codec&#39;s default value, named by the type parameter.</li>
+<li><code>Subscription::settings</code> applies <code>SubscriptionSettings</code>.</li>
+<li>The settings call the builder methods of the same names, so each field
+behaves and validates like its builder method. Builder methods called after
+the settings override them.</li>
+<li>Only the fields that name what to connect to are required, such as Kafka&#39;s
+<code>brokers</code>, a source&#39;s <code>group</code> and <code>topics</code>, or a sink&#39;s <code>topic</code>. A missing
+optional field keeps the builder&#39;s default.</li>
+<li>Settings that hold Rust values stay in code: a subscription&#39;s distribution,
+middleware, and dead-letter sink, and a codec value that is not its type&#39;s
+default.</li>
+</ul>
+<h2 id="values">Values</h2>
+<ul>
+<li>Durations are strings of whole numbers with units <code>ns</code>, <code>us</code>, <code>ms</code>, <code>s</code>,
+<code>m</code>, or <code>h</code>, such as <code>&quot;200ms&quot;</code>, <code>&quot;30s&quot;</code>, or <code>&quot;1m30s&quot;</code>. A number without a
+unit is rejected.</li>
+<li>Enumerations are lowercase with underscores, such as
+<code>subscription_type = &quot;key_shared&quot;</code>, <code>error_policy = { decode = &quot;dead_letter&quot; }</code>,
+or <code>jitter = &quot;full&quot;</code>.</li>
+<li>Retry policies, the error policy, and transaction batches are tables whose
+missing fields keep their defaults:
+<code>handler_retry = { max_attempts = 5 }</code> changes only the attempt count.</li>
+<li><code>properties</code> tables pass librdkafka properties through unchanged, for
+settings without a field of their own.</li>
+</ul>
+<h2 id="misspelled-keys">Misspelled keys</h2>
+<p>Settings types reject unknown fields, so <code>concurrent = 8</code> in place of
+<code>concurrency = 8</code> fails to load with <code>unknown field `concurrent` </code> and the
+list of expected fields, instead of being ignored. Serde cannot check unknown fields through <code>#[serde(flatten)]</code>: nest
+settings in a field of their own, such as <code>orders.subscription</code>, rather than
+flattening <code>SubscriptionSettings</code> into another struct.</p>
+<h2 id="secrets">Secrets</h2>
+<p>Keep passwords, tokens, keys, and connection strings out of files. With the
+<code>config</code> crate, environment variables fill the same fields as the file, named
+by the path to the field with <code>__</code> between the parts:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Environment variable with prefix <code>APP</code></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>kafka.sasl.password</code></td>
+<td><code>APP__KAFKA__SASL__PASSWORD</code></td>
+</tr>
+<tr>
+<td><code>pulsar.token</code></td>
+<td><code>APP__PULSAR__TOKEN</code></td>
+</tr>
+<tr>
+<td><code>rabbitmq.uri</code> with a password</td>
+<td><code>APP__RABBITMQ__URI</code></td>
+</tr>
+<tr>
+<td><code>servicebus.connection_string</code></td>
+<td><code>APP__SERVICEBUS__CONNECTION_STRING</code></td>
+</tr>
+<tr>
+<td><code>servicebus.shared_access_key.key</code></td>
+<td><code>APP__SERVICEBUS__SHARED_ACCESS_KEY__KEY</code></td>
+</tr>
+<tr>
+<td><code>http.bearer_token</code></td>
+<td><code>APP__HTTP__BEARER_TOKEN</code></td>
+</tr>
+</tbody></table>
+<p>A table in the file can leave the secret out, such as
+<code>sasl = { mechanism = &quot;plain&quot;, username = &quot;billing&quot; }</code>, and the environment
+completes it. On Kubernetes, map a Secret to these variables with
+<code>env[].valueFrom.secretKeyRef</code>. Settings types leave secrets out of their
+<code>Debug</code> output.</p>
+<p>Cloud credentials are best left to the platform: SQS uses the AWS default
+credential chain or <code>profile</code>, and Pub/Sub uses Application Default
+Credentials or <code>service_account_key_file</code>.</p>
+<p>Environment variables are strings; the <code>config</code> crate converts them to
+numbers and booleans. A list such as <code>topics</code> needs
+<code>Environment::list_separator(&quot;,&quot;)</code> with <code>with_list_parse_key</code> for each list
+key and <code>try_parsing(true)</code>.</p>
+<h2 id="settings-reference">Settings reference</h2>
+<p>Each field calls the builder method of the same name, documented on the type
+in the API reference. Required fields are in bold.</p>
+<h3 id="subscription">Subscription</h3>
+<p><code>SubscriptionSettings</code>: <code>concurrency</code>, <code>max_in_flight</code>,
+<code>max_in_flight_per_key</code>, <code>handler_retry</code>, <code>receive_retry</code>, <code>publish_retry</code>,
+<code>dead_letter_retry</code>, <code>drain_timeout</code>, <code>stall_timeout</code>, <code>error_policy</code>,
+<code>transaction_batch</code>.</p>
+<ul>
+<li>Retry policy: <code>max_attempts</code>, <code>initial_delay</code>, <code>max_delay</code>, <code>jitter</code>
+(<code>none</code>, <code>full</code>, <code>equal</code>).</li>
+<li>Error policy: <code>decode</code>, <code>rejected</code>, <code>retry_exhausted</code>, <code>encode</code>,
+<code>publish_rejected</code>, each <code>stop</code>, <code>dead_letter</code>, or <code>discard</code>.</li>
+<li>Transaction batch: <code>max_deliveries</code>, <code>max_linger</code>.</li>
+</ul>
+<h3 id="kafka">Kafka</h3>
+<ul>
+<li><code>KafkaSettings</code>: <strong><code>brokers</code></strong>, <code>client_id</code>, <code>security_protocol</code>
+(<code>plaintext</code>, <code>ssl</code>, <code>sasl_plaintext</code>, <code>sasl_ssl</code>), <code>sasl</code> (<code>mechanism</code>
+<code>plain</code>, <code>scram_sha_256</code>, or <code>scram_sha_512</code>, <code>username</code>, <code>password</code>), <code>tls</code>
+(<code>ca_location</code>, <code>certificate_location</code>, <code>key_location</code>, <code>key_password</code>),
+<code>producer</code> (<code>acks</code> <code>none</code>, <code>leader</code>, or <code>all</code>, <code>compression</code>, <code>linger</code>,
+<code>batch_size</code>, <code>message_timeout</code>, <code>idempotence</code>, <code>properties</code>), <code>properties</code>.</li>
+<li><code>KafkaSourceSettings</code>: <strong><code>group</code></strong>, <strong><code>topics</code></strong>, <code>auto_offset_reset</code>
+(<code>earliest</code>, <code>latest</code>), <code>session_timeout</code>, <code>heartbeat_interval</code>,
+<code>max_poll_interval</code>, <code>fetch_min_bytes</code>, <code>fetch_max_wait</code>,
+<code>graceful_handoff</code>, <code>properties</code>.</li>
+<li><code>KafkaSinkSettings</code>: <strong><code>topic</code></strong>, <code>max_pending</code>, <code>close_timeout</code>.</li>
+<li><code>KafkaTransactionalSinkSettings</code>, built with
+<code>transactional_sink_from</code>: <strong><code>topic</code></strong>, <strong><code>transactional_id</code></strong>,
+<code>transaction_timeout</code>, <code>close_timeout</code>.</li>
+</ul>
+<h3 id="pulsar">Pulsar</h3>
+<ul>
+<li><code>PulsarSettings</code>: <strong><code>service_url</code></strong>, <code>token</code>, <code>tls</code>
+(<code>trust_certs_file</code>, <code>allow_insecure_connection</code>).</li>
+<li><code>PulsarSourceSettings</code>: <strong><code>topic</code></strong>, <strong><code>subscription</code></strong>,
+<code>subscription_type</code>, <code>initial_position</code> (<code>latest</code>, <code>earliest</code>),
+<code>consumer_name</code>, <code>buffer_size</code>, <code>empty_payload_is_tombstone</code>, <code>ack_retry</code>.</li>
+<li><code>PulsarSinkSettings</code>: <strong><code>topic</code></strong>, <code>producer_name</code>, <code>max_pending</code>,
+<code>send_retry</code>, <code>compression</code> (<code>none</code>, <code>lz4</code>, <code>zlib</code>, <code>zstd</code>, <code>snappy</code>),
+<code>batching</code> (<code>max_messages</code>, <code>max_bytes</code>, <code>max_delay</code>).</li>
+</ul>
+<h3 id="rabbitmq">RabbitMQ</h3>
+<ul>
+<li><code>RabbitMqSettings</code>: <strong><code>uri</code></strong>, <code>connection_name</code>. The URI&#39;s query sets
+<code>heartbeat</code>, <code>frame_max</code>, and <code>connection_timeout</code>.</li>
+<li><code>RabbitMqSourceSettings</code>: <strong><code>queue</code></strong>, <code>prefetch</code>, <code>ordered</code>,
+<code>consumer_tag</code>.</li>
+<li><code>RabbitMqSinkSettings</code>: <code>exchange</code> (the default exchange when omitted),
+<strong><code>routing_key</code></strong>, <code>persistent</code>, <code>mandatory</code>, <code>max_pending</code>.</li>
+</ul>
+<h3 id="sqs">SQS</h3>
+<ul>
+<li><code>SqsSettings</code>: <code>region</code>, <code>endpoint_url</code>, <code>profile</code>, <code>credentials</code>
+(<code>access_key_id</code>, <code>secret_access_key</code>, <code>session_token</code>).</li>
+<li><code>SqsSourceSettings</code>: <strong><code>queue_url</code></strong>, <code>max_messages</code>, <code>wait_time</code>,
+<code>visibility_timeout</code>, <code>ack_retry</code>.</li>
+<li><code>SqsSinkSettings</code>: <strong><code>queue_url</code></strong>.</li>
+</ul>
+<h3 id="pubsub">Pub/Sub</h3>
+<ul>
+<li><code>PubSubSettings</code>: <code>endpoint</code>, <code>anonymous</code>, <code>service_account_key_file</code>.</li>
+<li><code>PubSubSourceSettings</code>: <strong><code>subscription</code></strong>, <code>max_outstanding_messages</code>,
+<code>max_outstanding_bytes</code>, <code>ack_deadline</code>, <code>max_lease</code>.</li>
+<li><code>PubSubSinkSettings</code>: <strong><code>topic</code></strong>, <code>batch_delay</code>.</li>
+</ul>
+<h3 id="azure-service-bus">Azure Service Bus</h3>
+<ul>
+<li><code>ServiceBusSettings</code>: either <strong><code>connection_string</code></strong> or <strong><code>namespace</code></strong> with
+<code>shared_access_key</code> (<code>name</code>, <code>key</code>) or <code>shared_access_signature</code>; and
+<code>emulator</code>.</li>
+<li><code>ServiceBusSourceSettings</code>: <strong><code>entity_path</code></strong>, <code>prefetch</code>.</li>
+<li><code>ServiceBusSinkSettings</code>: <strong><code>entity_path</code></strong>, <code>max_pending</code>.</li>
+</ul>
+<h3 id="http">HTTP</h3>
+<ul>
+<li><code>HttpClientSettings</code>: <code>headers</code>, <code>timeout</code>, <code>bearer_token</code>, <code>basic_auth</code>
+(<code>username</code>, <code>password</code>).</li>
+<li><code>HttpSinkSettings</code>: <strong><code>url</code></strong>, <code>method</code> (<code>post</code>, <code>put</code>, <code>patch</code>),
+<code>headers</code>, <code>timeout</code>.</li>
+<li><code>HttpSourceSettings</code>, converted with <code>HttpSource::try_from</code>: <strong><code>bind</code></strong>,
+<code>max_body_bytes</code>, <code>response</code> (<code>ack</code>, <code>receive</code>).</li>
+</ul>
+
+      <p class="source"><a href="configuration.md">Markdown</a> · <a href="https://github.com/cafeal/beave-rs/blob/main/docs/configuration.md">Source on GitHub</a></p>
+    </main>
+  </div>
+  <script>
+    if (matchMedia("(max-width: 860px)").matches) document.querySelector(".toc details").open = false;
+  </script>
+
+  <footer class="foot">
+    <div class="wrap">MIT license · <a href="https://github.com/cafeal/beave-rs">GitHub</a> · <a href="https://crates.io/crates/beavers">crates.io</a> · <a href="https://docs.rs/beavers">docs.rs</a> · <a href="../llms.txt">llms.txt</a></div>
+  </footer>
+</body>
+</html>
