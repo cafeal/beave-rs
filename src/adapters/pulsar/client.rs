@@ -126,8 +126,9 @@ impl Pulsar {
     /// Checks the settings without network access.
     ///
     /// Fails when the service URL is empty, contains whitespace, or does not
-    /// use `pulsar://` or `pulsar+ssl://`, or when the authentication has an
-    /// empty method or no data.
+    /// use `pulsar://` or `pulsar+ssl://`, when the authentication has an
+    /// empty method or no data, or when TLS settings are set for a
+    /// `pulsar://` URL.
     pub fn validate(&self) -> Result<(), Error> {
         let settings = &self.shared.settings;
         validate_service_url(&settings.service_url)?;
@@ -141,6 +142,12 @@ impl Pulsar {
                 "Pulsar TLS trust certificate path must not be empty"
             );
         }
+        ensure!(
+            (settings.tls_trust_certs_file.is_none() && !settings.tls_allow_insecure)
+                || settings.service_url.starts_with("pulsar+ssl://"),
+            Error::config,
+            "Pulsar TLS settings need a pulsar+ssl:// service URL"
+        );
         Ok(())
     }
 

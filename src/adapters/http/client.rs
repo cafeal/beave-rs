@@ -3,7 +3,7 @@ use super::{
     config::{DEFAULT_REQUEST_TIMEOUT, SinkConfig, headers, validate_timeout},
     sink::HttpSink,
 };
-use crate::error::{BoxError, Context, Error};
+use crate::error::{BoxError, Context, Error, ensure};
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use bytes::Bytes;
 use http_body_util::Full;
@@ -112,8 +112,22 @@ impl HttpClient {
 
     /// Checks the settings without connecting.
     ///
-    /// Fails for an invalid header name or value, or a zero timeout.
+    /// Fails for an invalid header name or value, more than one
+    /// `authorization` header, such as both `bearer_token` and `basic_auth`,
+    /// or a zero timeout.
     pub fn validate(&self) -> Result<(), Error> {
+        let authorizations = self
+            .shared
+            .settings
+            .headers
+            .iter()
+            .filter(|(name, _)| name.eq_ignore_ascii_case("authorization"))
+            .count();
+        ensure!(
+            authorizations <= 1,
+            Error::config,
+            "HTTP client has more than one authorization header"
+        );
         self.headers()?;
         validate_timeout(self.shared.settings.timeout)
     }

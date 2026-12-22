@@ -73,8 +73,9 @@ impl fmt::Debug for ServiceBusSharedAccessKey {
 }
 
 /// Fails when both or neither of `connection_string` and `namespace` are
-/// set, when a credential is set with a connection string, or when the
-/// connection string does not parse.
+/// set, when a credential is set with a connection string, when both a shared
+/// access key and a signature are set, or when the connection string does not
+/// parse.
 impl TryFrom<ServiceBusSettings> for ServiceBus {
     type Error = Error;
 
@@ -96,6 +97,11 @@ impl TryFrom<ServiceBusSettings> for ServiceBus {
                 ServiceBus::from_connection_string(&connection_string)?
             }
             (None, Some(namespace)) => {
+                ensure!(
+                    shared_access_key.is_none() || shared_access_signature.is_none(),
+                    Error::config,
+                    "Service Bus settings take either shared_access_key or shared_access_signature"
+                );
                 let mut bus = ServiceBus::new(namespace);
                 if let Some(key) = shared_access_key {
                     bus = bus.shared_access_key(key.name, key.key);

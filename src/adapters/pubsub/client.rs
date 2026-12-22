@@ -5,7 +5,7 @@ use super::{
     sink::PubSubSink,
     source::PubSubSource,
 };
-use crate::error::{BoxError, Context, Error};
+use crate::error::{BoxError, Context, Error, ensure};
 use google_cloud_auth::credentials::{
     Builder as DefaultCredentials, Credentials, anonymous::Builder as Anonymous,
     service_account::Builder as ServiceAccount,
@@ -118,9 +118,16 @@ impl PubSub {
 
     /// Checks the settings without contacting Pub/Sub.
     ///
-    /// Fails when the endpoint is not an http or https URL.
+    /// Fails when the endpoint is not an http or https URL, or when the handle
+    /// is both anonymous and set to use a service account key.
     pub fn validate(&self) -> Result<(), Error> {
-        match &self.shared.settings.endpoint {
+        let settings = &self.shared.settings;
+        ensure!(
+            !(settings.anonymous && settings.service_account_key_file.is_some()),
+            Error::config,
+            "Pub/Sub cannot be anonymous and use a service account key"
+        );
+        match &settings.endpoint {
             Some(url) => validate_endpoint(url),
             None => Ok(()),
         }

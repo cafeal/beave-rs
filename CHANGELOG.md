@@ -26,6 +26,9 @@ project follows the versioning policy in
 - `RabbitMqSource::consumer_tag`, `Sqs::profile`,
   `PubSub::service_account_key_file`, and `HttpClient::bearer_token` and
   `basic_auth`.
+- Kafka, Pulsar, Pub/Sub, Service Bus, and HTTP reject contradicting
+  security settings, such as SASL with `security_protocol = "plaintext"` or
+  TLS settings on a `pulsar://` URL, with `Error::Config` before connecting.
 - Setter methods on `RetryPolicy` and `ErrorPolicy`, such as
   `RetryPolicy::default().max_attempts(5)`.
 - `Acknowledgements`, returned by `IterSource::acknowledgements`, with

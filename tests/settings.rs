@@ -555,3 +555,143 @@ mod http {
         assert_ne!(source.local_addr().port(), 0);
     }
 }
+
+mod contradictions {
+    #[cfg(feature = "kafka")]
+    #[test]
+    fn kafka_rejects_contradicting_security_settings() {
+        use beavers::adapters::kafka::{Kafka, KafkaSecurityProtocol};
+        let kafka = || Kafka::new("localhost:9092");
+        assert!(
+            kafka()
+                .property("ssl.certificate.location", "c.pem")
+                .validate()
+                .is_err()
+        );
+        assert!(
+            kafka()
+                .property("ssl.key.location", "k.pem")
+                .validate()
+                .is_err()
+        );
+        assert!(kafka().tls_key_password("secret").validate().is_err());
+        assert!(
+            kafka()
+                .security_protocol(KafkaSecurityProtocol::Plaintext)
+                .sasl_plain("user", "password")
+                .validate()
+                .is_err()
+        );
+        assert!(
+            kafka()
+                .security_protocol(KafkaSecurityProtocol::Ssl)
+                .sasl_plain("user", "password")
+                .validate()
+                .is_err()
+        );
+        assert!(
+            kafka()
+                .security_protocol(KafkaSecurityProtocol::SaslPlaintext)
+                .tls_ca_location("ca.pem")
+                .validate()
+                .is_err()
+        );
+
+        assert!(
+            kafka()
+                .tls_client_certificate("c.pem", "k.pem")
+                .tls_key_password("secret")
+                .validate()
+                .is_ok()
+        );
+        assert!(
+            kafka()
+                .tls()
+                .sasl_scram_sha_512("user", "password")
+                .validate()
+                .is_ok()
+        );
+        assert!(
+            kafka()
+                .security_protocol(KafkaSecurityProtocol::SaslPlaintext)
+                .sasl_plain("user", "password")
+                .validate()
+                .is_ok()
+        );
+        assert!(
+            kafka()
+                .security_protocol(KafkaSecurityProtocol::Ssl)
+                .tls_ca_location("ca.pem")
+                .validate()
+                .is_ok()
+        );
+    }
+
+    #[cfg(feature = "pulsar")]
+    #[test]
+    fn pulsar_rejects_tls_settings_without_a_tls_url() {
+        use beavers::adapters::pulsar::Pulsar;
+        assert!(
+            Pulsar::new("pulsar://localhost:6650")
+                .tls_trust_certs_file("ca.pem")
+                .validate()
+                .is_err()
+        );
+        assert!(
+            Pulsar::new("pulsar://localhost:6650")
+                .tls_allow_insecure_connection(true)
+                .validate()
+                .is_err()
+        );
+        assert!(
+            Pulsar::new("pulsar+ssl://localhost:6651")
+                .tls_trust_certs_file("ca.pem")
+                .validate()
+                .is_ok()
+        );
+    }
+
+    #[cfg(feature = "pubsub")]
+    #[test]
+    fn pubsub_rejects_anonymous_with_a_service_account_key() {
+        use beavers::adapters::pubsub::PubSub;
+        assert!(
+            PubSub::new()
+                .anonymous()
+                .service_account_key_file("key.json")
+                .validate()
+                .is_err()
+        );
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn http_rejects_two_authorization_headers() {
+        use beavers::adapters::http::HttpClient;
+        assert!(
+            HttpClient::new()
+                .bearer_token("t")
+                .basic_auth("u", "p")
+                .validate()
+                .is_err()
+        );
+        assert!(HttpClient::new().bearer_token("t").validate().is_ok());
+    }
+
+    #[cfg(feature = "servicebus")]
+    #[test]
+    fn servicebus_rejects_two_credentials() {
+        use super::load;
+        use beavers::adapters::servicebus::{ServiceBus, ServiceBusSettings};
+        let settings: ServiceBusSettings = load(
+            r#"
+            namespace = "contoso.servicebus.windows.net"
+            shared_access_key = { name = "Root", key = "a2V5" }
+            shared_access_signature = "SharedAccessSignature sr=x&sig=y&se=1&skn=Root"
+            "#,
+            &[],
+        )
+        .unwrap();
+        assert!(ServiceBus::try_from(settings).is_err());
+    }
+}

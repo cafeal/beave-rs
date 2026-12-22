@@ -258,8 +258,11 @@ impl Kafka {
     /// Checks the settings without network access.
     ///
     /// Fails when the brokers are empty, a property has an empty name or a
-    /// value containing a NUL byte, or `transactional.id` is set as a producer
-    /// property.
+    /// value containing a NUL byte, `transactional.id` is set as a producer
+    /// property, or the security settings contradict each other: a client
+    /// certificate without its key or the reverse, a key password without a
+    /// key, SASL with a `security.protocol` without SASL, or TLS settings with
+    /// a `security.protocol` without TLS.
     pub fn validate(&self) -> Result<(), Error> {
         let settings = &self.shared.settings;
         ensure!(
@@ -274,7 +277,8 @@ impl Kafka {
             "set the Kafka transactional ID with KafkaSink::transactional"
         );
         validate_properties(&settings.properties)?;
-        validate_properties(&settings.producer_properties)
+        validate_properties(&settings.producer_properties)?;
+        validate_security(&settings.properties, settings.tls)
     }
 
     /// A client configuration with the bootstrap servers and the properties
@@ -354,4 +358,43 @@ impl fmt::Debug for Kafka {
             .field("producer_properties", &producer_properties)
             .finish_non_exhaustive()
     }
+}
+
+/// Rejects security settings that would be silently ignored or fail only
+/// when the client connects.
+fn validate_security(properties: &HashMap<String, String>, tls: bool) -> Result<(), Error> {
+    let set = |name: &str| properties.contains_key(name);
+    ensure!(
+        set("ssl.certificate.location") == set("ssl.key.location"),
+        Error::config,
+        "Kafka TLS client certificate and key must be set together"
+    );
+    ensure!(
+        !set("ssl.key.password") || set("ssl.key.location") || set("ssl.key.pem"),
+        Error::config,
+        "Kafka TLS key password is set without a client key"
+    );
+    let Some(protocol) = properties.get("security.protocol") else {
+        return Ok(());
+    };
+    let protocol = protocol.to_ascii_uppercase();
+    ensure!(
+        !set("sasl.mechanism") || protocol.starts_with("SASL_"),
+        Error::config,
+        "Kafka SASL is set but security protocol {protocol} does not use SASL"
+    );
+    let tls_settings = tls
+        || [
+            "ssl.ca.location",
+            "ssl.certificate.location",
+            "ssl.key.location",
+        ]
+        .into_iter()
+        .any(set);
+    ensure!(
+        !tls_settings || protocol.ends_with("SSL"),
+        Error::config,
+        "Kafka TLS is set but security protocol {protocol} does not use TLS"
+    );
+    Ok(())
 }

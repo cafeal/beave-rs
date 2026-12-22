@@ -101,6 +101,25 @@ APP__KAFKA__SASL__PASSWORD=... cargo run
   middleware, and dead-letter sink, and a codec value that is not its type's
   default.
 
+## Contradicting settings
+
+Some settings only make sense together. A combination that cannot work fails
+with `Error::Config` from `validate`, which runs when the subscription starts,
+before it connects:
+
+| Adapter | Rejected combination |
+|---|---|
+| Kafka | `tls.certificate_location` without `tls.key_location`, or the reverse |
+| Kafka | `tls.key_password` without a key |
+| Kafka | `sasl` with an explicit `security_protocol` of `plaintext` or `ssl` |
+| Kafka | `tls` with an explicit `security_protocol` of `plaintext` or `sasl_plaintext` |
+| Pulsar | `tls` with a `pulsar://` service URL instead of `pulsar+ssl://` |
+| Pub/Sub | `anonymous` with `service_account_key_file` |
+| Service Bus | both or neither of `connection_string` and `namespace`, a credential with `connection_string`, or both `shared_access_key` and `shared_access_signature` |
+| HTTP | `bearer_token` with `basic_auth`, or either with an `Authorization` entry in `headers` |
+
+Service Bus checks its combinations in `ServiceBus::try_from` instead.
+
 ## Values
 
 - Durations are strings of whole numbers with units `ns`, `us`, `ms`, `s`,
@@ -155,87 +174,365 @@ key and `try_parsing(true)`.
 
 ## Settings reference
 
-Each field calls the builder method of the same name, documented on the type
-in the API reference. Required fields are in bold.
+Every settings type is listed in the same form. **Key** is the field name in
+the file. **Type** is string, integer, boolean, duration, list of strings,
+table, or the accepted values. **Default** is the value used when the key is
+missing, or *required*. **Reference** links to the documentation of the client
+library or broker setting the key maps to, or to the beavers guide for
+settings of beavers' own.
+
+Each key calls the builder method of the same name, whose API documentation
+describes it in full.
 
 ### Subscription
 
-`SubscriptionSettings`: `concurrency`, `max_in_flight`,
-`max_in_flight_per_key`, `handler_retry`, `receive_retry`, `publish_retry`,
-`dead_letter_retry`, `drain_timeout`, `stall_timeout`, `error_policy`,
-`transaction_batch`.
+#### `SubscriptionSettings`
 
-- Retry policy: `max_attempts`, `initial_delay`, `max_delay`, `jitter`
-  (`none`, `full`, `equal`).
-- Error policy: `decode`, `rejected`, `retry_exhausted`, `encode`,
-  `publish_rejected`, each `stop`, `dead_letter`, or `discard`.
-- Transaction batch: `max_deliveries`, `max_linger`.
+Applied with `Subscription::settings`.
+
+| Key | Type | Default | Description | Reference |
+|---|---|---|---|---|
+| `concurrency` | integer | 1 | Deliveries processed, and decoded, at the same time | [Decoding and distribution](runtime.md#decoding-and-distribution) |
+| `max_in_flight` | integer | 64 | Received but unfinished deliveries | [Backpressure](runtime.md#backpressure) |
+| `max_in_flight_per_key` | integer | unlimited | Unfinished deliveries of one ordering key, such as a Kafka partition | [Backpressure](runtime.md#backpressure) |
+| `handler_retry` | table | `RetryPolicy` defaults | Retries after the handler returns `HandlerError::Retry`, see [`RetryPolicy`](#retrypolicy) | [Errors and retries](runtime/errors.md) |
+| `receive_retry` | table | `RetryPolicy` defaults | Retries of failed receives | [Errors and retries](runtime/errors.md) |
+| `publish_retry` | table | `RetryPolicy` defaults | Retries of output publication | [Errors and retries](runtime/errors.md) |
+| `dead_letter_retry` | table | `RetryPolicy` defaults | Retries of dead-letter publication | [Errors and retries](runtime/errors.md) |
+| `drain_timeout` | duration | `"30s"` | Bound on draining outstanding deliveries at shutdown | [End of input and shutdown](runtime.md#end-of-input-and-shutdown) |
+| `stall_timeout` | duration | disabled | Time without progress after which the application is not live | [Stall detection](runtime/health.md#stall-detection) |
+| `error_policy` | table | `ErrorPolicy` defaults | Action per failure kind, see [`ErrorPolicy`](#errorpolicy) | [Error policy](runtime/errors.md#error-policy) |
+| `transaction_batch` | table | `TransactionBatch` defaults | Batching of transactional commits, see [`TransactionBatch`](#transactionbatch) | [Batches](runtime/transactions.md#batches) |
+
+#### `RetryPolicy`
+
+Used by every `*_retry` key.
+
+| Key | Type | Default | Description | Reference |
+|---|---|---|---|---|
+| `max_attempts` | integer | 3 | Attempts including the first | [Errors and retries](runtime/errors.md) |
+| `initial_delay` | duration | `"100ms"` | Delay before the first retry; it doubles for each further retry | [Errors and retries](runtime/errors.md) |
+| `max_delay` | duration | `"5s"` | Upper bound of the delay, before jitter | [Errors and retries](runtime/errors.md) |
+| `jitter` | `none`, `full`, `equal` | `none` | Randomization of each delay | [Errors and retries](runtime/errors.md) |
+
+#### `ErrorPolicy`
+
+Each key takes `stop`, `dead_letter`, or `discard`.
+
+| Key | Type | Default | Description | Reference |
+|---|---|---|---|---|
+| `decode` | action | `stop` | A payload fails to decode | [Error policy](runtime/errors.md#error-policy) |
+| `rejected` | action | `dead_letter` | The handler rejects a delivery | [Error policy](runtime/errors.md#error-policy) |
+| `retry_exhausted` | action | `dead_letter` | The handler retries run out | [Error policy](runtime/errors.md#error-policy) |
+| `encode` | action | `stop` | An output fails to encode | [Error policy](runtime/errors.md#error-policy) |
+| `publish_rejected` | action | `dead_letter` | The broker rejects an output | [Error policy](runtime/errors.md#error-policy) |
+
+#### `TransactionBatch`
+
+| Key | Type | Default | Description | Reference |
+|---|---|---|---|---|
+| `max_deliveries` | integer | 100 | Deliveries committed in one transaction | [Batches](runtime/transactions.md#batches) |
+| `max_linger` | duration | `"10ms"` | Time the first delivery of a batch waits for more | [Batches](runtime/transactions.md#batches) |
 
 ### Kafka
 
-- `KafkaSettings`: **`brokers`**, `client_id`, `security_protocol`
-  (`plaintext`, `ssl`, `sasl_plaintext`, `sasl_ssl`), `sasl` (`mechanism`
-  `plain`, `scram_sha_256`, or `scram_sha_512`, `username`, `password`), `tls`
-  (`ca_location`, `certificate_location`, `key_location`, `key_password`),
-  `producer` (`acks` `none`, `leader`, or `all`, `compression`, `linger`,
-  `batch_size`, `message_timeout`, `idempotence`, `properties`), `properties`.
-- `KafkaSourceSettings`: **`group`**, **`topics`**, `auto_offset_reset`
-  (`earliest`, `latest`), `session_timeout`, `heartbeat_interval`,
-  `max_poll_interval`, `fetch_min_bytes`, `fetch_max_wait`,
-  `graceful_handoff`, `properties`.
-- `KafkaSinkSettings`: **`topic`**, `max_pending`, `close_timeout`.
-- `KafkaTransactionalSinkSettings`, built with
-  `transactional_sink_from`: **`topic`**, **`transactional_id`**,
-  `transaction_timeout`, `close_timeout`.
+#### `KafkaSettings`
+
+Converted with `Kafka::from`.
+
+| Key | Type | Default | Description | Reference |
+|---|---|---|---|---|
+| `brokers` | string | required | Bootstrap servers, comma separated | librdkafka [`bootstrap.servers`](https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md) |
+| `client_id` | string | `rdkafka` | Client ID that brokers log and account quotas to | librdkafka [`client.id`](https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md) |
+| `security_protocol` | `plaintext`, `ssl`, `sasl_plaintext`, `sasl_ssl` | `sasl_ssl` with `sasl`, `ssl` with `tls`, otherwise `plaintext` | Transport and authentication protocol; must agree with `sasl` and `tls` | librdkafka [`security.protocol`](https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md) |
+| `sasl` | table | none | SASL authentication, see [`KafkaSaslSettings`](#kafkasaslsettings) | librdkafka [`sasl.mechanism`](https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md) |
+| `tls` | table | none | TLS, see [`KafkaTlsSettings`](#kafkatlssettings); an empty table enables TLS with the system's CA certificates | librdkafka [`security.protocol`](https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md) |
+| `producer` | table | none | Settings of the producers the sinks share, see [`KafkaProducerSettings`](#kafkaproducersettings) | [Publication](adapters/kafka.md#publication) |
+| `properties` | table of strings | none | librdkafka properties of every consumer and producer | [librdkafka configuration](https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md) |
+
+#### `KafkaSaslSettings`
+
+| Key | Type | Default | Description | Reference |
+|---|---|---|---|---|
+| `mechanism` | `plain`, `scram_sha_256`, `scram_sha_512` | required | SASL mechanism | librdkafka [`sasl.mechanism`](https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md) |
+| `username` | string | required | User name | librdkafka [`sasl.username`](https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md) |
+| `password` | string | required | Password; pass it through the environment | librdkafka [`sasl.password`](https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md) |
+
+#### `KafkaTlsSettings`
+
+The client certificate and key are set together.
+
+| Key | Type | Default | Description | Reference |
+|---|---|---|---|---|
+| `ca_location` | string | system CA certificates | PEM file of CA certificates that verify the brokers | librdkafka [`ssl.ca.location`](https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md) |
+| `certificate_location` | string | none | PEM file of the client certificate | librdkafka [`ssl.certificate.location`](https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md) |
+| `key_location` | string | none | PEM file of the client private key | librdkafka [`ssl.key.location`](https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md) |
+| `key_password` | string | none | Password of an encrypted private key | librdkafka [`ssl.key.password`](https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md) |
+
+#### `KafkaProducerSettings`
+
+| Key | Type | Default | Description | Reference |
+|---|---|---|---|---|
+| `acks` | `none`, `leader`, `all` | `all` | Acknowledgements a publication waits for | librdkafka [`acks`](https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md) |
+| `compression` | `none`, `gzip`, `snappy`, `lz4`, `zstd` | `none` | Compression of batches | librdkafka [`compression.type`](https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md) |
+| `linger` | duration | `"5ms"` | Wait for more records before sending a batch | librdkafka [`linger.ms`](https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md) |
+| `batch_size` | integer | 1000000 | Maximum bytes in one batch | librdkafka [`batch.size`](https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md) |
+| `message_timeout` | duration | `"300s"` | Time a record may take to be delivered, retries included | librdkafka [`message.timeout.ms`](https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md) |
+| `idempotence` | boolean | false | Idempotent producer: retries neither duplicate nor reorder records | librdkafka [`enable.idempotence`](https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md) |
+| `properties` | table of strings | none | librdkafka properties of the producers only | [librdkafka configuration](https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md) |
+
+#### `KafkaSourceSettings`
+
+Built with `Kafka::source_from`.
+
+| Key | Type | Default | Description | Reference |
+|---|---|---|---|---|
+| `group` | string | required | Consumer group ID | librdkafka [`group.id`](https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md) |
+| `topics` | list of strings | required | Topics to consume | [Configuration](adapters/kafka.md#configuration) |
+| `auto_offset_reset` | `earliest`, `latest` | `latest` | Where a group without a committed offset starts | librdkafka [`auto.offset.reset`](https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md) |
+| `session_timeout` | duration | `"45s"` | Time without heartbeats before the consumer leaves the group | librdkafka [`session.timeout.ms`](https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md) |
+| `heartbeat_interval` | duration | `"3s"` | Interval of heartbeats to the group coordinator | librdkafka [`heartbeat.interval.ms`](https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md) |
+| `max_poll_interval` | duration | `"300s"` | Time without polling before the consumer leaves the group | librdkafka [`max.poll.interval.ms`](https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md) |
+| `fetch_min_bytes` | integer | 1 | Minimum bytes a broker returns for a fetch | librdkafka [`fetch.min.bytes`](https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md) |
+| `fetch_max_wait` | duration | `"500ms"` | Time a broker waits to collect `fetch_min_bytes` | librdkafka [`fetch.wait.max.ms`](https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md) |
+| `graceful_handoff` | duration | disabled | Time started deliveries of a revoked partition may finish | [Graceful handoff](adapters/kafka.md#graceful-handoff) |
+| `properties` | table of strings | none | librdkafka properties of this source's consumer | [librdkafka configuration](https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md) |
+
+#### `KafkaSinkSettings`
+
+Built with `Kafka::sink_from`.
+
+| Key | Type | Default | Description | Reference |
+|---|---|---|---|---|
+| `topic` | string | required | Topic to publish to | [Publication](adapters/kafka.md#publication) |
+| `max_pending` | integer | 1000 | Records awaiting their delivery report before publication waits | [Publication](adapters/kafka.md#publication) |
+| `close_timeout` | duration | `"30s"` | Time `close` waits for queued records | [Publication](adapters/kafka.md#publication) |
+
+#### `KafkaTransactionalSinkSettings`
+
+Built with `Kafka::transactional_sink_from`.
+
+| Key | Type | Default | Description | Reference |
+|---|---|---|---|---|
+| `topic` | string | required | Topic to publish to | [Transactions](adapters/kafka.md#transactions) |
+| `transactional_id` | string | required | Transactional ID, unique per running producer and stable across restarts | librdkafka [`transactional.id`](https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md) |
+| `transaction_timeout` | duration | `"60s"` | Time each blocking transaction operation waits | [Transactions](adapters/kafka.md#transactions) |
+| `close_timeout` | duration | `"30s"` | Time `close` waits for queued records | [Transactions](adapters/kafka.md#transactions) |
 
 ### Pulsar
 
-- `PulsarSettings`: **`service_url`**, `token`, `tls`
-  (`trust_certs_file`, `allow_insecure_connection`).
-- `PulsarSourceSettings`: **`topic`**, **`subscription`**,
-  `subscription_type`, `initial_position` (`latest`, `earliest`),
-  `consumer_name`, `buffer_size`, `empty_payload_is_tombstone`, `ack_retry`.
-- `PulsarSinkSettings`: **`topic`**, `producer_name`, `max_pending`,
-  `send_retry`, `compression` (`none`, `lz4`, `zlib`, `zstd`, `snappy`),
-  `batching` (`max_messages`, `max_bytes`, `max_delay`).
+#### `PulsarSettings`
+
+Converted with `Pulsar::from`.
+
+| Key | Type | Default | Description | Reference |
+|---|---|---|---|---|
+| `service_url` | string | required | Broker URL, `pulsar://` or `pulsar+ssl://` | [Pulsar clients](https://pulsar.apache.org/docs/next/concepts-clients/) |
+| `token` | string | none | JWT for token authentication; pass it through the environment | [Pulsar JWT authentication](https://pulsar.apache.org/docs/next/security-jwt/) |
+| `tls` | table | none | TLS of `pulsar+ssl://` connections, see [`PulsarTlsSettings`](#pulsartlssettings) | [Pulsar TLS encryption](https://pulsar.apache.org/docs/next/security-tls-transport/) |
+
+#### `PulsarTlsSettings`
+
+Requires a `pulsar+ssl://` service URL.
+
+| Key | Type | Default | Description | Reference |
+|---|---|---|---|---|
+| `trust_certs_file` | string | system CA certificates | PEM file of CA certificates that verify the brokers | [Pulsar TLS encryption](https://pulsar.apache.org/docs/next/security-tls-transport/) |
+| `allow_insecure_connection` | boolean | false | Accept any broker certificate; local development only | [Pulsar TLS encryption](https://pulsar.apache.org/docs/next/security-tls-transport/) |
+
+#### `PulsarSourceSettings`
+
+Built with `Pulsar::source_from`.
+
+| Key | Type | Default | Description | Reference |
+|---|---|---|---|---|
+| `topic` | string | required | Topic to consume | [Pulsar consumers](https://pulsar.apache.org/docs/next/concepts-clients/#consumer) |
+| `subscription` | string | required | Subscription name | [Pulsar subscriptions](https://pulsar.apache.org/docs/next/concepts-messaging/#subscriptions) |
+| `subscription_type` | `exclusive`, `shared`, `failover`, `key_shared` | `shared` | How the broker distributes messages among consumers | [Pulsar subscription types](https://pulsar.apache.org/docs/next/concepts-messaging/#subscription-types) |
+| `initial_position` | `latest`, `earliest` | `latest` | Where a new subscription starts; an existing one keeps its position | [Configuration](adapters/pulsar.md#configuration) |
+| `consumer_name` | string | assigned by the broker | Name of each partition's consumer | [Pulsar consumers](https://pulsar.apache.org/docs/next/concepts-clients/#consumer) |
+| `buffer_size` | integer | 100 | Messages each partition's consumer prefetches | [Pulsar consumers](https://pulsar.apache.org/docs/next/concepts-clients/#consumer) |
+| `empty_payload_is_tombstone` | boolean | true | Treat an empty payload as a null value | [Tombstones](adapters/pulsar.md#tombstones) |
+| `ack_retry` | table | 5 attempts, `"100ms"` to `"2s"` | Retries of acknowledgements during reconnects | [Acknowledgements and ordering](adapters/pulsar.md#acknowledgements-and-ordering) |
+
+#### `PulsarSinkSettings`
+
+Built with `Pulsar::sink_from`.
+
+| Key | Type | Default | Description | Reference |
+|---|---|---|---|---|
+| `topic` | string | required | Topic to publish to | [Pulsar producers](https://pulsar.apache.org/docs/next/concepts-clients/#producer) |
+| `producer_name` | string | assigned by the broker | Name of each partition's producer | [Pulsar producer naming](https://pulsar.apache.org/docs/next/concepts-clients/#producer-naming) |
+| `max_pending` | integer | 1000 | Messages awaiting their receipt before publication waits | [Publication](adapters/pulsar.md#publication) |
+| `send_retry` | table | 10 attempts, `"100ms"` to `"5s"` | Resends of a message whose send failed | [Publication](adapters/pulsar.md#publication) |
+| `compression` | `none`, `lz4`, `zlib`, `zstd`, `snappy` | `none` | Compression of messages or batches | [Pulsar compression](https://pulsar.apache.org/docs/next/concepts-messaging/#compression) |
+| `batching` | table | disabled | Batches bounded by `max_messages` (1000), `max_bytes` (131072), and `max_delay` (`"10ms"`); an empty table enables the defaults | [Pulsar batching](https://pulsar.apache.org/docs/next/concepts-messaging/#batching) |
 
 ### RabbitMQ
 
-- `RabbitMqSettings`: **`uri`**, `connection_name`. The URI's query sets
-  `heartbeat`, `frame_max`, and `connection_timeout`.
-- `RabbitMqSourceSettings`: **`queue`**, `prefetch`, `ordered`,
-  `consumer_tag`.
-- `RabbitMqSinkSettings`: `exchange` (the default exchange when omitted),
-  **`routing_key`**, `persistent`, `mandatory`, `max_pending`.
+#### `RabbitMqSettings`
+
+Converted with `RabbitMq::from`.
+
+| Key | Type | Default | Description | Reference |
+|---|---|---|---|---|
+| `uri` | string | required | Broker URI, `amqp://` or `amqps://`; its query sets `heartbeat`, `frame_max`, and `connection_timeout`; pass a URI with a password through the environment | [RabbitMQ URI specification](https://www.rabbitmq.com/docs/uri-spec), [heartbeats](https://www.rabbitmq.com/docs/heartbeats) |
+| `connection_name` | string | `beavers` | Prefix of the connection names shown in management tools | [RabbitMQ client-provided names](https://www.rabbitmq.com/docs/connections#client-provided-names) |
+
+#### `RabbitMqSourceSettings`
+
+Built with `RabbitMq::source_from`.
+
+| Key | Type | Default | Description | Reference |
+|---|---|---|---|---|
+| `queue` | string | required | Queue to consume; it must exist | [Configuration](adapters/rabbitmq.md#configuration) |
+| `prefetch` | integer | 100 | Unacknowledged messages the broker sends ahead | [RabbitMQ consumer prefetch](https://www.rabbitmq.com/docs/consumer-prefetch) |
+| `ordered` | boolean | false | Process deliveries one at a time in delivery order | [Acknowledgements and ordering](adapters/rabbitmq.md#acknowledgements-and-ordering) |
+| `consumer_tag` | string | generated by the broker | Consumer name in management tools | [RabbitMQ consumer tags](https://www.rabbitmq.com/docs/consumers#consumer-tags) |
+
+#### `RabbitMqSinkSettings`
+
+Built with `RabbitMq::sink_from`.
+
+| Key | Type | Default | Description | Reference |
+|---|---|---|---|---|
+| `exchange` | string | `""`, the default exchange | Exchange to publish to | [Publication](adapters/rabbitmq.md#publication) |
+| `routing_key` | string | required | Routing key of outputs that set none | [Publication](adapters/rabbitmq.md#publication) |
+| `persistent` | boolean | true | Persistent delivery mode | [RabbitMQ message properties](https://www.rabbitmq.com/docs/publishers#message-properties) |
+| `mandatory` | boolean | true | Fail publications that no queue receives | [RabbitMQ unroutable messages](https://www.rabbitmq.com/docs/publishers#unroutable) |
+| `max_pending` | integer | 1000 | Messages awaiting their publisher confirm before publication waits | [RabbitMQ publisher confirms](https://www.rabbitmq.com/docs/publishers#data-safety) |
 
 ### SQS
 
-- `SqsSettings`: `region`, `endpoint_url`, `profile`, `credentials`
-  (`access_key_id`, `secret_access_key`, `session_token`).
-- `SqsSourceSettings`: **`queue_url`**, `max_messages`, `wait_time`,
-  `visibility_timeout`, `ack_retry`.
-- `SqsSinkSettings`: **`queue_url`**.
+#### `SqsSettings`
+
+Converted with `Sqs::from`. Every key is optional; without them the AWS
+default region and credential chains apply.
+
+| Key | Type | Default | Description | Reference |
+|---|---|---|---|---|
+| `region` | string | default region chain | AWS region | [AWS shared config files](https://docs.aws.amazon.com/sdkref/latest/guide/file-format.html) |
+| `endpoint_url` | string | regional endpoint | Endpoint replacing the regional one, such as a local emulator | [Configuration](adapters/sqs.md#configuration) |
+| `profile` | string | `default` | Profile of the shared AWS config and credentials files | [AWS shared config files](https://docs.aws.amazon.com/sdkref/latest/guide/file-format.html) |
+| `credentials` | table | default credential chain | Static `access_key_id`, `secret_access_key`, and optional `session_token`; pass them through the environment | [AWS shared config files](https://docs.aws.amazon.com/sdkref/latest/guide/file-format.html) |
+
+#### `SqsSourceSettings`
+
+Built with `Sqs::source_from`.
+
+| Key | Type | Default | Description | Reference |
+|---|---|---|---|---|
+| `queue_url` | string | required | Queue URL | [Configuration](adapters/sqs.md#configuration) |
+| `max_messages` | integer | 10 | Messages per receive request, 1 to 10 | SQS [`MaxNumberOfMessages`](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/APIReference/API_ReceiveMessage.html) |
+| `wait_time` | duration | `"20s"` | Long-polling wait per receive request | SQS [`WaitTimeSeconds`](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/APIReference/API_ReceiveMessage.html) |
+| `visibility_timeout` | duration | `"30s"` | Time a received message stays hidden, extended while it is processed | SQS [`VisibilityTimeout`](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/APIReference/API_ReceiveMessage.html) |
+| `ack_retry` | table | 5 attempts, `"100ms"` to `"2s"` | Retries of message deletion | [Acknowledgements and ordering](adapters/sqs.md#acknowledgements-and-ordering) |
+
+#### `SqsSinkSettings`
+
+Built with `Sqs::sink_from`.
+
+| Key | Type | Default | Description | Reference |
+|---|---|---|---|---|
+| `queue_url` | string | required | Queue URL | [Publication](adapters/sqs.md#publication) |
 
 ### Pub/Sub
 
-- `PubSubSettings`: `endpoint`, `anonymous`, `service_account_key_file`.
-- `PubSubSourceSettings`: **`subscription`**, `max_outstanding_messages`,
-  `max_outstanding_bytes`, `ack_deadline`, `max_lease`.
-- `PubSubSinkSettings`: **`topic`**, `batch_delay`.
+#### `PubSubSettings`
+
+Converted with `PubSub::from`. Every key is optional; without them
+Application Default Credentials and the global endpoint apply.
+
+| Key | Type | Default | Description | Reference |
+|---|---|---|---|---|
+| `endpoint` | string | global endpoint | Endpoint, such as the emulator's | [Pub/Sub emulator](https://docs.cloud.google.com/pubsub/docs/emulator) |
+| `anonymous` | boolean | false | Send no credentials, for the emulator | [Pub/Sub emulator](https://docs.cloud.google.com/pubsub/docs/emulator) |
+| `service_account_key_file` | string | Application Default Credentials | JSON key file of a service account | [Application Default Credentials](https://docs.cloud.google.com/docs/authentication/application-default-credentials) |
+
+#### `PubSubSourceSettings`
+
+Built with `PubSub::source_from`.
+
+| Key | Type | Default | Description | Reference |
+|---|---|---|---|---|
+| `subscription` | string | required | Subscription, `projects/<project>/subscriptions/<name>` | [Configuration](adapters/pubsub.md#configuration) |
+| `max_outstanding_messages` | integer | 1000 | Messages received and not yet acknowledged | [Pub/Sub flow control](https://docs.cloud.google.com/pubsub/docs/flow-control-messages) |
+| `max_outstanding_bytes` | integer | 104857600 | Bytes received and not yet acknowledged | [Pub/Sub flow control](https://docs.cloud.google.com/pubsub/docs/flow-control-messages) |
+| `ack_deadline` | duration | `"60s"` | Acknowledgement deadline the client extends | [Pub/Sub lease management](https://docs.cloud.google.com/pubsub/docs/lease-management) |
+| `max_lease` | duration | `"1h"` | Longest time the client keeps extending a message's deadline | [Pub/Sub lease management](https://docs.cloud.google.com/pubsub/docs/lease-management) |
+
+#### `PubSubSinkSettings`
+
+Built with `PubSub::sink_from`.
+
+| Key | Type | Default | Description | Reference |
+|---|---|---|---|---|
+| `topic` | string | required | Topic, `projects/<project>/topics/<name>` | [Publication](adapters/pubsub.md#publication) |
+| `batch_delay` | duration | `"10ms"` | Time a batch waits for more messages | [Pub/Sub batch messaging](https://docs.cloud.google.com/pubsub/docs/batch-messaging) |
 
 ### Azure Service Bus
 
-- `ServiceBusSettings`: either **`connection_string`** or **`namespace`** with
-  `shared_access_key` (`name`, `key`) or `shared_access_signature`; and
-  `emulator`.
-- `ServiceBusSourceSettings`: **`entity_path`**, `prefetch`.
-- `ServiceBusSinkSettings`: **`entity_path`**, `max_pending`.
+#### `ServiceBusSettings`
+
+Converted with `ServiceBus::try_from`. Set either `connection_string` or
+`namespace` with one credential.
+
+| Key | Type | Default | Description | Reference |
+|---|---|---|---|---|
+| `connection_string` | string | none | Connection string as the Azure portal shows it; pass it through the environment | [Service Bus SAS](https://learn.microsoft.com/en-us/azure/service-bus-messaging/service-bus-sas) |
+| `namespace` | string | none | Namespace host, such as `contoso.servicebus.windows.net` | [Configuration](adapters/servicebus.md#configuration) |
+| `shared_access_key` | table | none | Shared access policy `name` and its `key`; pass the key through the environment | [Service Bus SAS](https://learn.microsoft.com/en-us/azure/service-bus-messaging/service-bus-sas) |
+| `shared_access_signature` | string | none | Signed token, `SharedAccessSignature sr=...` | [Service Bus SAS](https://learn.microsoft.com/en-us/azure/service-bus-messaging/service-bus-sas) |
+| `emulator` | boolean | false | Plain AMQP to port 5672, as the emulator requires | [Service Bus emulator](https://learn.microsoft.com/en-us/azure/service-bus-messaging/overview-emulator) |
+
+#### `ServiceBusSourceSettings`
+
+Built with `ServiceBus::source_from`.
+
+| Key | Type | Default | Description | Reference |
+|---|---|---|---|---|
+| `entity_path` | string | required | Queue, `topic/Subscriptions/name`, or a dead-letter subqueue | [Configuration](adapters/servicebus.md#configuration) |
+| `prefetch` | integer | 10 | Messages sent ahead of `receive`, each locked from when it is sent | [Service Bus prefetch](https://learn.microsoft.com/en-us/azure/service-bus-messaging/service-bus-prefetch) |
+
+#### `ServiceBusSinkSettings`
+
+Built with `ServiceBus::sink_from`.
+
+| Key | Type | Default | Description | Reference |
+|---|---|---|---|---|
+| `entity_path` | string | required | Queue or topic to send to | [Publication](adapters/servicebus.md#publication) |
+| `max_pending` | integer | 1000 | Messages sent and not yet accepted before publication waits | [Publication](adapters/servicebus.md#publication) |
 
 ### HTTP
 
-- `HttpClientSettings`: `headers`, `timeout`, `bearer_token`, `basic_auth`
-  (`username`, `password`).
-- `HttpSinkSettings`: **`url`**, `method` (`post`, `put`, `patch`),
-  `headers`, `timeout`.
-- `HttpSourceSettings`, converted with `HttpSource::try_from`: **`bind`**,
-  `max_body_bytes`, `response` (`ack`, `receive`).
+#### `HttpClientSettings`
+
+Converted with `HttpClient::from`. Every key is optional.
+
+| Key | Type | Default | Description | Reference |
+|---|---|---|---|---|
+| `headers` | table of strings | none | Headers of every request | [Sink configuration](adapters/http.md#sink-configuration) |
+| `timeout` | duration | `"30s"` | Limit for one request attempt | [Sink configuration](adapters/http.md#sink-configuration) |
+| `bearer_token` | string | none | `Authorization: Bearer` token; pass it through the environment | [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750) |
+| `basic_auth` | table | none | `username` and `password` for `Authorization: Basic`; not with `bearer_token` | [RFC 7617](https://www.rfc-editor.org/rfc/rfc7617) |
+
+#### `HttpSinkSettings`
+
+Built with `HttpClient::sink_from`.
+
+| Key | Type | Default | Description | Reference |
+|---|---|---|---|---|
+| `url` | string | required | Absolute `http` or `https` URL | [Sink configuration](adapters/http.md#sink-configuration) |
+| `method` | `post`, `put`, `patch` | `post` | Request method | [Sink configuration](adapters/http.md#sink-configuration) |
+| `headers` | table of strings | the client's headers | Headers of this sink's requests, replacing the client's of the same name | [Sink configuration](adapters/http.md#sink-configuration) |
+| `timeout` | duration | the client's timeout | Limit for one request attempt | [Sink configuration](adapters/http.md#sink-configuration) |
+
+#### `HttpSourceSettings`
+
+Converted with `HttpSource::try_from`, which binds the listener.
+
+| Key | Type | Default | Description | Reference |
+|---|---|---|---|---|
+| `bind` | string | required | Listen address, such as `"0.0.0.0:8080"`; port 0 picks a free port | [Server configuration](adapters/http.md#server-configuration) |
+| `max_body_bytes` | integer | 1048576 | Largest accepted request body | [Server configuration](adapters/http.md#server-configuration) |
+| `response` | `ack`, `receive` | `ack` | When the server answers a request | [Response timing](adapters/http.md#response-timing) |
