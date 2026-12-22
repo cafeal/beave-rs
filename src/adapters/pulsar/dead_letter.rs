@@ -123,3 +123,9 @@ fn parse_message_id(value: &str) -> Result<PulsarMessageId, Error> {
         batch_index: parse_number(ORIGIN_MESSAGE_ID, batch_index)?,
     })
 }
+
+crate::dead_letter::forward_dead_letters!(
+    super::sink::PulsarSink<crate::codec::RawBytes>,
+    PulsarRecord<Vec<u8>>,
+    PulsarPublish<Vec<u8>>
+);

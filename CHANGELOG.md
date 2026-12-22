@@ -26,6 +26,10 @@ project follows the versioning policy in
 - `RabbitMqSource::consumer_tag`, `Sqs::profile`,
   `PubSub::service_account_key_file`, and `HttpClient::bearer_token` and
   `basic_auth`.
+- `DeadLetterSink`, which forwards dead letters to a broker in their original
+  form with failure details when passed to `Subscription::dead_letter`, and
+  `dead_letter_sink_from` on the Kafka, Pulsar, RabbitMQ, SQS, Pub/Sub, and
+  Service Bus handles to build one from sink settings.
 - Kafka, Pulsar, Pub/Sub, Service Bus, and HTTP reject contradicting
   security settings, such as SASL with `security_protocol = "plaintext"` or
   TLS settings on a `pulsar://` URL, with `Error::Config` before connecting.

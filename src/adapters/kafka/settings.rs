@@ -8,6 +8,7 @@ use super::{
     transaction::KafkaTransactionalSink,
 };
 use crate::settings::{duration, set};
+use crate::{codec::RawBytes, dead_letter::DeadLetterSink};
 use serde::Deserialize;
 use std::{collections::HashMap, fmt, time::Duration};
 
@@ -422,6 +423,18 @@ impl Kafka {
         let mut sink = self.sink(topic);
         sink = set(sink, max_pending, KafkaSink::max_pending);
         set(sink, close_timeout, KafkaSink::close_timeout)
+    }
+
+    /// A dead-letter sink built from settings, for
+    /// [`Subscription::dead_letter`](crate::Subscription::dead_letter). It
+    /// publishes each dead letter in its original form with failure details,
+    /// as [`KafkaPublish::from_dead_letter`](super::KafkaPublish::from_dead_letter)
+    /// does; see [`DeadLetterSink`].
+    pub fn dead_letter_sink_from(
+        &self,
+        settings: KafkaSinkSettings,
+    ) -> DeadLetterSink<KafkaSink<RawBytes>> {
+        DeadLetterSink::new(self.sink_from(settings))
     }
 
     /// A transactional sink built from settings, encoding with the codec's

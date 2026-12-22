@@ -4,6 +4,7 @@ use super::{
     sink::PulsarSink,
     source::PulsarSource,
 };
+use crate::{codec::RawBytes, dead_letter::DeadLetterSink};
 use crate::{retry::RetryPolicy, settings::set};
 use serde::Deserialize;
 use std::fmt;
@@ -227,5 +228,17 @@ impl Pulsar {
         sink = set(sink, send_retry, PulsarSink::send_retry);
         sink = set(sink, compression, PulsarSink::compression);
         set(sink, batching, PulsarSink::batching)
+    }
+
+    /// A dead-letter sink built from settings, for
+    /// [`Subscription::dead_letter`](crate::Subscription::dead_letter). It
+    /// publishes each dead letter in its original form with failure details,
+    /// as [`PulsarPublish::from_dead_letter`](super::PulsarPublish::from_dead_letter)
+    /// does; see [`DeadLetterSink`].
+    pub fn dead_letter_sink_from(
+        &self,
+        settings: PulsarSinkSettings,
+    ) -> DeadLetterSink<PulsarSink<RawBytes>> {
+        DeadLetterSink::new(self.sink_from(settings))
     }
 }

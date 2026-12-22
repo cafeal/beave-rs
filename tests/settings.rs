@@ -695,3 +695,103 @@ mod contradictions {
         assert!(ServiceBus::try_from(settings).is_err());
     }
 }
+
+/// Each broker handle builds a dead-letter sink that a subscription reading
+/// from the same broker accepts.
+mod dead_letter_sinks {
+    #[allow(unused_imports)]
+    use beavers::{Json, Result, Subscription};
+
+    #[allow(dead_code)]
+    async fn keep(value: u32) -> Result<u32> {
+        Ok(value)
+    }
+
+    #[cfg(feature = "kafka")]
+    #[test]
+    fn kafka() {
+        use beavers::adapters::kafka::*;
+        let kafka = Kafka::new("localhost:9092");
+        let _ = Subscription::new(
+            "orders",
+            kafka.source_from::<Json<u32>>(KafkaSourceSettings::new("billing", ["orders"])),
+            kafka.sink_from::<Json<u32>>(KafkaSinkSettings::new("invoices")),
+            keep,
+        )
+        .dead_letter(kafka.dead_letter_sink_from(KafkaSinkSettings::new("orders-dlq")));
+    }
+
+    #[cfg(feature = "pulsar")]
+    #[test]
+    fn pulsar() {
+        use beavers::adapters::pulsar::*;
+        let pulsar = Pulsar::new("pulsar://localhost:6650");
+        let _ = Subscription::new(
+            "orders",
+            pulsar.source_from::<Json<u32>>(PulsarSourceSettings::new("orders", "billing")),
+            pulsar.sink_from::<Json<u32>>(PulsarSinkSettings::new("invoices")),
+            keep,
+        )
+        .dead_letter(pulsar.dead_letter_sink_from(PulsarSinkSettings::new("orders-dlq")));
+    }
+
+    #[cfg(feature = "rabbitmq")]
+    #[test]
+    fn rabbitmq() {
+        use beavers::adapters::rabbitmq::*;
+        let rabbit = RabbitMq::new("amqp://localhost:5672");
+        let _ = Subscription::new(
+            "orders",
+            rabbit.source_from::<Json<u32>>(RabbitMqSourceSettings::new("orders")),
+            rabbit.sink_from::<Json<u32>>(RabbitMqSinkSettings::new("", "invoices")),
+            keep,
+        )
+        .dead_letter(rabbit.dead_letter_sink_from(RabbitMqSinkSettings::new("", "orders-dlq")));
+    }
+
+    #[cfg(feature = "sqs")]
+    #[test]
+    fn sqs() {
+        use beavers::adapters::sqs::*;
+        let sqs = Sqs::new();
+        let _ = Subscription::new(
+            "orders",
+            sqs.source_from::<Json<u32>>(SqsSourceSettings::new("http://localhost/orders")),
+            sqs.sink_from::<Json<u32>>(SqsSinkSettings::new("http://localhost/invoices")),
+            keep,
+        )
+        .dead_letter(sqs.dead_letter_sink_from(SqsSinkSettings::new("http://localhost/dlq")));
+    }
+
+    #[cfg(feature = "pubsub")]
+    #[test]
+    fn pubsub() {
+        use beavers::adapters::pubsub::*;
+        let pubsub = PubSub::new();
+        let _ = Subscription::new(
+            "orders",
+            pubsub.source_from::<Json<u32>>(PubSubSourceSettings::new(
+                "projects/p/subscriptions/orders",
+            )),
+            pubsub.sink_from::<Json<u32>>(PubSubSinkSettings::new("projects/p/topics/invoices")),
+            keep,
+        )
+        .dead_letter(
+            pubsub.dead_letter_sink_from(PubSubSinkSettings::new("projects/p/topics/orders-dlq")),
+        );
+    }
+
+    #[cfg(feature = "servicebus")]
+    #[test]
+    fn servicebus() {
+        use beavers::adapters::servicebus::*;
+        let bus = ServiceBus::new("contoso.servicebus.windows.net");
+        let _ = Subscription::new(
+            "orders",
+            bus.source_from::<Json<u32>>(ServiceBusSourceSettings::new("orders")),
+            bus.sink_from::<Json<u32>>(ServiceBusSinkSettings::new("invoices")),
+            keep,
+        )
+        .dead_letter(bus.dead_letter_sink_from(ServiceBusSinkSettings::new("orders-dlq")));
+    }
+}

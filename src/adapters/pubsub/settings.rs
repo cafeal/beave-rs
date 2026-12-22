@@ -1,5 +1,6 @@
 use super::{client::PubSub, sink::PubSubSink, source::PubSubSource};
 use crate::settings::{duration, set};
+use crate::{codec::RawBytes, dead_letter::DeadLetterSink};
 use serde::Deserialize;
 use std::time::Duration;
 
@@ -144,5 +145,17 @@ impl PubSub {
     pub fn sink_from<C: Default>(&self, settings: PubSubSinkSettings) -> PubSubSink<C> {
         let PubSubSinkSettings { topic, batch_delay } = settings;
         set(self.sink(topic), batch_delay, PubSubSink::batch_delay)
+    }
+
+    /// A dead-letter sink built from settings, for
+    /// [`Subscription::dead_letter`](crate::Subscription::dead_letter). It
+    /// publishes each dead letter in its original form with failure details,
+    /// as [`PubSubPublish::from_dead_letter`](super::PubSubPublish::from_dead_letter)
+    /// does; see [`DeadLetterSink`].
+    pub fn dead_letter_sink_from(
+        &self,
+        settings: PubSubSinkSettings,
+    ) -> DeadLetterSink<PubSubSink<RawBytes>> {
+        DeadLetterSink::new(self.sink_from(settings))
     }
 }

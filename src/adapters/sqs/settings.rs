@@ -1,4 +1,5 @@
 use super::{client::Sqs, config::SqsCredentials, sink::SqsSink, source::SqsSource};
+use crate::{codec::RawBytes, dead_letter::DeadLetterSink};
 use crate::{
     retry::RetryPolicy,
     settings::{duration, set},
@@ -133,5 +134,17 @@ impl Sqs {
     /// The settings call [`sink`](Self::sink).
     pub fn sink_from<C: Default>(&self, settings: SqsSinkSettings) -> SqsSink<C> {
         self.sink(settings.queue_url)
+    }
+
+    /// A dead-letter sink built from settings, for
+    /// [`Subscription::dead_letter`](crate::Subscription::dead_letter). It
+    /// publishes each dead letter in its original form with failure details,
+    /// as [`SqsPublish::from_dead_letter`](super::SqsPublish::from_dead_letter)
+    /// does; see [`DeadLetterSink`].
+    pub fn dead_letter_sink_from(
+        &self,
+        settings: SqsSinkSettings,
+    ) -> DeadLetterSink<SqsSink<RawBytes>> {
+        DeadLetterSink::new(self.sink_from(settings))
     }
 }

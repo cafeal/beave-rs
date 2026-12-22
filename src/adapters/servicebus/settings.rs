@@ -1,4 +1,5 @@
 use super::{client::ServiceBus, sink::ServiceBusSink, source::ServiceBusSource};
+use crate::{codec::RawBytes, dead_letter::DeadLetterSink};
 use crate::{
     error::{Error, ensure},
     settings::set,
@@ -206,5 +207,17 @@ impl ServiceBus {
             settings.max_pending,
             ServiceBusSink::max_pending,
         )
+    }
+
+    /// A dead-letter sink built from settings, for
+    /// [`Subscription::dead_letter`](crate::Subscription::dead_letter). It
+    /// publishes each dead letter in its original form with failure details,
+    /// as [`ServiceBusPublish::from_dead_letter`](super::ServiceBusPublish::from_dead_letter)
+    /// does; see [`DeadLetterSink`].
+    pub fn dead_letter_sink_from(
+        &self,
+        settings: ServiceBusSinkSettings,
+    ) -> DeadLetterSink<ServiceBusSink<RawBytes>> {
+        DeadLetterSink::new(self.sink_from(settings))
     }
 }

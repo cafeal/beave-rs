@@ -123,3 +123,9 @@ impl ServiceBusPublish<Vec<u8>> {
         }
     }
 }
+
+crate::dead_letter::forward_dead_letters!(
+    super::sink::ServiceBusSink<crate::codec::RawBytes>,
+    ServiceBusRecord<Vec<u8>>,
+    ServiceBusPublish<Vec<u8>>
+);

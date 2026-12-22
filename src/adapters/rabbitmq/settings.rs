@@ -1,5 +1,6 @@
 use super::{config::redacted, connection::RabbitMq, sink::RabbitMqSink, source::RabbitMqSource};
 use crate::settings::set;
+use crate::{codec::RawBytes, dead_letter::DeadLetterSink};
 use serde::Deserialize;
 use std::fmt;
 
@@ -167,5 +168,17 @@ impl RabbitMq {
         sink = set(sink, persistent, RabbitMqSink::persistent);
         sink = set(sink, mandatory, RabbitMqSink::mandatory);
         set(sink, max_pending, RabbitMqSink::max_pending)
+    }
+
+    /// A dead-letter sink built from settings, for
+    /// [`Subscription::dead_letter`](crate::Subscription::dead_letter). It
+    /// publishes each dead letter in its original form with failure details,
+    /// as [`RabbitMqPublish::from_dead_letter`](super::RabbitMqPublish::from_dead_letter)
+    /// does; see [`DeadLetterSink`].
+    pub fn dead_letter_sink_from(
+        &self,
+        settings: RabbitMqSinkSettings,
+    ) -> DeadLetterSink<RabbitMqSink<RawBytes>> {
+        DeadLetterSink::new(self.sink_from(settings))
     }
 }

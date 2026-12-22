@@ -114,3 +114,50 @@ fn header<'a>(
         .map(Some)
         .map_err(|_| Error::invalid_record(format!("dead-letter header {name} is not UTF-8")))
 }
+
+crate::dead_letter::forward_dead_letters!(
+    super::sink::KafkaSink<crate::codec::RawBytes>,
+    KafkaRecord<Vec<u8>>,
+    KafkaPublish<Vec<u8>>
+);
+
+#[cfg(test)]
+mod dead_letter_sink_tests {
+    use super::super::{Kafka, KafkaMetadata, KafkaRecord, KafkaSinkSettings};
+    use crate::{dead_letter::DeadLetter, error::BoxError, error_policy::FailureKind, sink::Sink};
+
+    #[test]
+    fn prepares_the_original_record_with_failure_headers() {
+        let record = KafkaRecord {
+            key: Some(b"customer-7".to_vec()),
+            value: Some(b"3".to_vec()),
+            headers: vec![("trace".into(), Some(b"abc".to_vec()))],
+            metadata: KafkaMetadata {
+                topic: "orders".into(),
+                partition: 2,
+                offset: 41,
+                timestamp: None,
+            },
+        };
+        let error = BoxError::from("odd value");
+        let dead_letter = DeadLetter::<u32, _>::new(
+            "orders".into(),
+            FailureKind::Rejected,
+            &error,
+            1,
+            None,
+            record,
+        );
+        let sink = Kafka::new("localhost:9092")
+            .dead_letter_sink_from(KafkaSinkSettings::new("orders-dlq"));
+
+        let prepared = sink.prepare(dead_letter).unwrap();
+
+        assert_eq!(prepared.key(), Some(&b"customer-7"[..]));
+        assert_eq!(prepared.payload(), Some(&b"3"[..]));
+        let headers: Vec<_> = prepared.headers().map(|(name, _)| name).collect();
+        assert_eq!(headers[0], "trace");
+        assert!(headers.contains(&"beavers-dlq-error"), "{headers:?}");
+        assert!(headers.contains(&"beavers-dlq-origin-topic"), "{headers:?}");
+    }
+}

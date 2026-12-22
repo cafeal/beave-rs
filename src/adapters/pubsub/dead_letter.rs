@@ -126,3 +126,9 @@ mod tests {
         assert_eq!(short, "short");
     }
 }
+
+crate::dead_letter::forward_dead_letters!(
+    super::sink::PubSubSink<crate::codec::RawBytes>,
+    PubSubRecord<Vec<u8>>,
+    PubSubPublish<Vec<u8>>
+);

@@ -134,13 +134,27 @@ JSON object into the `beavers-dlq-details` string attribute:
 | `beavers-dlq-origin-subscription`, `-message-id` | Pub/Sub subscription and message ID of the first receipt |
 | `beavers-dlq-origin-entity-path`, `-sequence-number` | Azure Service Bus entity path and sequence number of the first receipt |
 
-The sink must publish raw bytes:
+`DeadLetterSink` wraps a raw-bytes sink of the same adapter as the source and
+applies the conversion, so it is passed to `dead_letter` directly:
 
 ```rust,ignore
-let dead_letters = kafka.sink::<RawBytes>("orders-dlq");
+use beavers::{DeadLetterSink, RawBytes};
 
+let dead_letters = DeadLetterSink::new(kafka.sink::<RawBytes>("orders-dlq"));
+
+Subscription::new("orders", source, sink, handle).dead_letter(dead_letters)
+```
+
+Each handle also builds one from sink settings with `dead_letter_sink_from`,
+such as `kafka.dead_letter_sink_from(settings.orders.dead_letter)`; see
+[configuration files](../configuration.md). `dead_letter_with` with the
+conversion does the same and leaves room to change the record first:
+
+```rust,ignore
 Subscription::new("orders", source, sink, handle)
-    .dead_letter_with(dead_letters, |dead_letter| Ok(KafkaPublish::from_dead_letter(dead_letter)));
+    .dead_letter_with(kafka.sink::<RawBytes>("orders-dlq"), |dead_letter| {
+        Ok(KafkaPublish::from_dead_letter(dead_letter))
+    })
 ```
 
 When the dead-lettered record was itself received from a dead-letter topic, the
