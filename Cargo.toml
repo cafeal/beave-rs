@@ -59,7 +59,7 @@ servicebus = [
 ]
 opentelemetry = ["dep:opentelemetry", "dep:tracing-opentelemetry"]
 testing = []
-http = ["dep:hyper", "dep:hyper-util", "dep:hyper-rustls", "dep:rustls", "dep:http-body-util", "dep:bytes", "tokio/net"]
+http = ["dep:hyper", "dep:hyper-util", "dep:hyper-rustls", "dep:rustls", "dep:http-body-util", "dep:bytes", "dep:base64", "tokio/net"]
 health = ["dep:hyper", "dep:hyper-util", "dep:http-body-util", "dep:bytes", "tokio/net"]
 
 [dependencies.rdkafka]
@@ -215,6 +215,7 @@ optional = true
 
 [dev-dependencies]
 anyhow = "1"
+config = { version = "0.15", default-features = false, features = ["toml"] }
 metrics-util = { version = "0.20", default-features = false, features = ["debugging"] }
 opentelemetry_sdk = { version = "0.33", default-features = false, features = ["trace", "testing"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["registry", "std"] }

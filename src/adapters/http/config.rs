@@ -9,7 +9,10 @@ use std::time::Duration;
 const DEFAULT_MAX_BODY_BYTES: usize = 1024 * 1024;
 
 /// When the server answers a request that became a delivery.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+///
+/// Written `"ack"` or `"receive"` in [settings](crate::settings).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ResponseTiming {
     /// Answer when the delivery is acknowledged or dropped, so a client can
     /// retry every request that was not processed.
@@ -52,7 +55,10 @@ impl SourceConfig {
 pub(super) const DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Request method of an [`HttpSink`](super::HttpSink).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+///
+/// Written `"post"`, `"put"`, or `"patch"` in [settings](crate::settings).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum HttpMethod {
     /// `POST`, the default.

@@ -1,6 +1,6 @@
 use super::{
     client::{Pulsar, partition_topics},
-    config::{PulsarSubscriptionType, SourceConfig},
+    config::{PulsarInitialPosition, PulsarSubscriptionType, SourceConfig},
     record::{PulsarMessageId, PulsarMetadata, PulsarRecord},
 };
 use crate::{
@@ -103,6 +103,21 @@ impl<C> PulsarSource<C> {
         self
     }
 
+    /// Where the subscription starts reading when the broker creates it.
+    /// An existing subscription keeps its position. Defaults to
+    /// [`Latest`](PulsarInitialPosition::Latest).
+    pub fn initial_position(mut self, position: PulsarInitialPosition) -> Self {
+        self.config.initial_position = position;
+        self
+    }
+
+    /// Names each partition's consumer, as the broker's statistics show it.
+    /// By default the broker assigns names.
+    pub fn consumer_name(mut self, name: impl Into<String>) -> Self {
+        self.config.consumer_name = Some(name.into());
+        self
+    }
+
     /// Attempts to acknowledge a delivery. An acknowledgement sent while the
     /// client reconnects after a topic unload or broker restart fails or times
     /// out, and a later attempt on the new session succeeds. Defaults to 5
@@ -126,13 +141,16 @@ impl<C> PulsarSource<C> {
         let client = self.pulsar.client().await?;
         let mut consumers = Vec::new();
         for topic in partition_topics(client, &self.config.topic).await? {
-            let consumer = client
+            let mut builder = client
                 .consumer(topic)
                 .subscription(&self.config.subscription)
                 .subscription_type(self.config.subscription_type.sub_type())
                 .receiver_queue_size(self.config.buffer_size)
-                .subscribe()
-                .await?;
+                .initial_position(self.config.initial_position.proto());
+            if let Some(name) = &self.config.consumer_name {
+                builder = builder.name(name);
+            }
+            let consumer = builder.subscribe().await?;
             consumers.push(consumer);
         }
         Ok(Connection {

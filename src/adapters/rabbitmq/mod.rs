@@ -9,6 +9,7 @@ mod convert;
 mod dead_letter;
 mod inherit;
 mod record;
+mod settings;
 mod sink;
 mod source;
 
@@ -21,5 +22,6 @@ pub use record::{
     RabbitMqHeaders, RabbitMqMetadata, RabbitMqProperties, RabbitMqPublish, RabbitMqRecord,
     RabbitMqValue,
 };
+pub use settings::{RabbitMqSettings, RabbitMqSinkSettings, RabbitMqSourceSettings};
 pub use sink::{RabbitMqPrepared, RabbitMqSink};
 pub use source::{RabbitMqMessage, RabbitMqSource};

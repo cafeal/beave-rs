@@ -4,6 +4,7 @@ use super::{
     sink::HttpSink,
 };
 use crate::error::{BoxError, Context, Error};
+use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use bytes::Bytes;
 use http_body_util::Full;
 use hyper::HeaderMap;
@@ -63,7 +64,7 @@ struct Shared {
 impl HttpClient {
     /// A client without default headers and with a 30 second timeout.
     pub fn new() -> Self {
-        Self::from_settings(Settings {
+        Self::from_parts(Settings {
             headers: Vec::new(),
             timeout: DEFAULT_REQUEST_TIMEOUT,
         })
@@ -73,6 +74,18 @@ impl HttpClient {
     /// `authorization`. A sink's own header of the same name replaces it.
     pub fn header(self, name: impl Into<String>, value: impl Into<String>) -> Self {
         self.configure(|settings| settings.headers.push((name.into(), value.into())))
+    }
+
+    /// Sends `Authorization: Bearer {token}` with every request.
+    pub fn bearer_token(self, token: impl AsRef<str>) -> Self {
+        self.header("authorization", format!("Bearer {}", token.as_ref()))
+    }
+
+    /// Sends HTTP Basic authentication, `Authorization: Basic ...`, with every
+    /// request.
+    pub fn basic_auth(self, username: impl AsRef<str>, password: impl AsRef<str>) -> Self {
+        let credentials = BASE64.encode(format!("{}:{}", username.as_ref(), password.as_ref()));
+        self.header("authorization", format!("Basic {credentials}"))
     }
 
     /// Maximum time for one attempt, from connecting until the response body
@@ -134,10 +147,10 @@ impl HttpClient {
     fn configure(self, change: impl FnOnce(&mut Settings)) -> Self {
         let mut settings = self.shared.settings.clone();
         change(&mut settings);
-        Self::from_settings(settings)
+        Self::from_parts(settings)
     }
 
-    fn from_settings(settings: Settings) -> Self {
+    fn from_parts(settings: Settings) -> Self {
         Self {
             shared: Arc::new(Shared {
                 settings,

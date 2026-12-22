@@ -1,7 +1,11 @@
 use crate::error::{Error, ensure};
 use crate::{adapters::pending::PendingLimit, retry::RetryPolicy};
 use bytes::Bytes;
-use magnetar::proto::{AuthError, AuthProvider, pb::command_subscribe::SubType};
+use magnetar::proto::{
+    AuthError, AuthProvider,
+    pb::command_subscribe::{InitialPosition, SubType},
+    types::CompressionKind,
+};
 use std::{fmt, sync::Arc, time::Duration};
 
 /// Static credentials sent with Pulsar's `CONNECT` command.
@@ -65,7 +69,11 @@ impl AuthProvider for StaticAuth {
 }
 
 /// How the broker distributes a subscription's messages among its consumers.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+///
+/// Written `"exclusive"`, `"shared"`, `"failover"`, or `"key_shared"` in
+/// [settings](crate::settings).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum PulsarSubscriptionType {
     /// Only one consumer may attach to the subscription.
     Exclusive,
@@ -90,6 +98,108 @@ impl PulsarSubscriptionType {
     }
 }
 
+/// Where a new subscription starts reading.
+///
+/// Written `"latest"` or `"earliest"` in [settings](crate::settings).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum PulsarInitialPosition {
+    /// The next message published. The default.
+    #[default]
+    Latest,
+    /// The oldest retained message.
+    Earliest,
+}
+
+impl PulsarInitialPosition {
+    pub(super) fn proto(self) -> InitialPosition {
+        match self {
+            Self::Latest => InitialPosition::Latest,
+            Self::Earliest => InitialPosition::Earliest,
+        }
+    }
+}
+
+/// Compression of a producer's messages.
+///
+/// Written `"none"`, `"lz4"`, `"zlib"`, `"zstd"`, or `"snappy"` in
+/// [settings](crate::settings).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum PulsarCompression {
+    /// No compression. The default.
+    #[default]
+    None,
+    /// LZ4.
+    Lz4,
+    /// zlib.
+    Zlib,
+    /// Zstandard.
+    Zstd,
+    /// Snappy.
+    Snappy,
+}
+
+impl PulsarCompression {
+    pub(super) fn kind(self) -> CompressionKind {
+        match self {
+            Self::None => CompressionKind::None,
+            Self::Lz4 => CompressionKind::Lz4,
+            Self::Zlib => CompressionKind::Zlib,
+            Self::Zstd => CompressionKind::Zstd,
+            Self::Snappy => CompressionKind::Snappy,
+        }
+    }
+}
+
+/// Batching of a producer's messages: a batch is sent when it holds
+/// `max_messages` messages or `max_bytes` bytes, or `max_delay` after its first
+/// message.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
+#[non_exhaustive]
+pub struct PulsarBatching {
+    /// Maximum messages in one batch. Defaults to 1000.
+    pub max_messages: usize,
+    /// Maximum bytes in one batch. Defaults to 128 KiB.
+    pub max_bytes: usize,
+    /// Maximum time the first message of a batch waits. Defaults to 10 ms.
+    #[serde(deserialize_with = "crate::settings::duration::required")]
+    pub max_delay: Duration,
+}
+
+impl Default for PulsarBatching {
+    fn default() -> Self {
+        Self {
+            max_messages: 1000,
+            max_bytes: 128 * 1024,
+            max_delay: Duration::from_millis(10),
+        }
+    }
+}
+
+impl PulsarBatching {
+    /// Sets the maximum messages in one batch.
+    pub fn max_messages(mut self, max_messages: usize) -> Self {
+        self.max_messages = max_messages;
+        self
+    }
+
+    /// Sets the maximum bytes in one batch.
+    pub fn max_bytes(mut self, max_bytes: usize) -> Self {
+        self.max_bytes = max_bytes;
+        self
+    }
+
+    /// Sets the maximum time the first message of a batch waits.
+    pub fn max_delay(mut self, max_delay: Duration) -> Self {
+        self.max_delay = max_delay;
+        self
+    }
+}
+
 /// Settings of a [`PulsarSource`](super::PulsarSource).
 #[derive(Clone, Debug)]
 pub(super) struct SourceConfig {
@@ -99,6 +209,8 @@ pub(super) struct SourceConfig {
     pub(super) buffer_size: usize,
     pub(super) empty_payload_is_tombstone: bool,
     pub(super) ack_retry: RetryPolicy,
+    pub(super) initial_position: PulsarInitialPosition,
+    pub(super) consumer_name: Option<String>,
 }
 
 impl SourceConfig {
@@ -113,6 +225,8 @@ impl SourceConfig {
                 .max_attempts(5)
                 .initial_delay(Duration::from_millis(100))
                 .max_delay(Duration::from_secs(2)),
+            initial_position: PulsarInitialPosition::Latest,
+            consumer_name: None,
         }
     }
 
@@ -128,6 +242,13 @@ impl SourceConfig {
             Error::config,
             "Pulsar buffer size must be greater than zero"
         );
+        if let Some(name) = &self.consumer_name {
+            ensure!(
+                !name.trim().is_empty(),
+                Error::config,
+                "Pulsar consumer name must not be empty"
+            );
+        }
         self.ack_retry.validate()
     }
 }
@@ -139,6 +260,8 @@ pub(super) struct SinkConfig {
     pub(super) producer_name: Option<String>,
     pub(super) max_pending: usize,
     pub(super) send_retry: RetryPolicy,
+    pub(super) compression: PulsarCompression,
+    pub(super) batching: Option<PulsarBatching>,
 }
 
 impl SinkConfig {
@@ -151,6 +274,8 @@ impl SinkConfig {
                 .max_attempts(10)
                 .initial_delay(Duration::from_millis(100))
                 .max_delay(Duration::from_secs(5)),
+            compression: PulsarCompression::None,
+            batching: None,
         }
     }
 
@@ -164,6 +289,13 @@ impl SinkConfig {
             );
         }
         PendingLimit::validate(self.max_pending, "Pulsar")?;
+        if let Some(batching) = &self.batching {
+            ensure!(
+                batching.max_messages > 0 && batching.max_bytes > 0,
+                Error::config,
+                "Pulsar batching limits must be greater than zero"
+            );
+        }
         self.send_retry.validate()
     }
 }

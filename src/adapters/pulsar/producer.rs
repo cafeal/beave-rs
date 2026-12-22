@@ -40,6 +40,12 @@ impl Producers {
             if let Some(name) = &config.producer_name {
                 builder = builder.name(name);
             }
+            builder = builder.compression(config.compression.kind());
+            if let Some(batching) = &config.batching {
+                builder = builder
+                    .batching(batching.max_messages, batching.max_bytes)
+                    .batching_max_publish_delay(batching.max_delay);
+            }
             let producer = builder.create().await?;
             partitions.push(Partition {
                 resender: Resender::spawn(producer.clone(), config.send_retry.clone()),

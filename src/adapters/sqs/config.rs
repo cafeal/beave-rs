@@ -8,13 +8,18 @@ pub(super) const MAX_VISIBILITY: Duration = Duration::from_secs(12 * 60 * 60);
 /// Static AWS credentials. Leave them unset to use the default provider chain:
 /// environment variables, shared configuration files, web identity, and
 /// container or instance metadata.
-#[derive(Clone)]
+///
+/// Deserializes from [settings](crate::settings) as `access_key_id`,
+/// `secret_access_key`, and an optional `session_token`.
+#[derive(Clone, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SqsCredentials {
     /// The AWS access key ID.
     pub access_key_id: String,
     /// The secret access key.
     pub secret_access_key: String,
     /// The session token of temporary credentials.
+    #[serde(default)]
     pub session_token: Option<String>,
 }
 
@@ -54,6 +59,7 @@ pub(super) struct ClientConfig {
     pub(super) region: Option<String>,
     pub(super) endpoint_url: Option<String>,
     pub(super) credentials: Option<SqsCredentials>,
+    pub(super) profile: Option<String>,
 }
 
 impl ClientConfig {
@@ -74,6 +80,13 @@ impl ClientConfig {
         }
         if let Some(credentials) = &self.credentials {
             credentials.validate()?;
+        }
+        if let Some(profile) = &self.profile {
+            ensure!(
+                !profile.trim().is_empty(),
+                Error::config,
+                "SQS profile name must not be empty"
+            );
         }
         Ok(())
     }

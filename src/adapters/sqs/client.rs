@@ -63,6 +63,14 @@ impl Sqs {
         self.configure(|config| config.credentials = Some(credentials))
     }
 
+    /// Reads the region and credentials of the named profile in the shared AWS
+    /// configuration files (`~/.aws/config` and `~/.aws/credentials`) instead
+    /// of the default profile. Explicit [`region`](Self::region) and
+    /// [`credentials`](Self::credentials) still take precedence.
+    pub fn profile(self, profile: impl Into<String>) -> Self {
+        self.configure(|config| config.profile = Some(profile.into()))
+    }
+
     /// A source that consumes the queue at `queue_url`, such as
     /// `https://sqs.eu-west-1.amazonaws.com/123456789012/orders`, and decodes
     /// with the codec's default value.
@@ -106,6 +114,9 @@ impl Sqs {
                 self.validate()?;
                 let config = &self.shared.config;
                 let mut loader = aws_config::defaults(BehaviorVersion::latest());
+                if let Some(profile) = &config.profile {
+                    loader = loader.profile_name(profile);
+                }
                 if let Some(region) = &config.region {
                     loader = loader.region(Region::new(region.clone()));
                 }

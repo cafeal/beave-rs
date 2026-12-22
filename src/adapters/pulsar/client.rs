@@ -3,7 +3,7 @@ use super::{
     sink::PulsarSink,
     source::PulsarSource,
 };
-use crate::error::{BoxError, Error};
+use crate::error::{BoxError, Error, ensure};
 use magnetar::{PulsarClient, proto::SupervisorConfig};
 use std::{fmt, sync::Arc};
 use tokio::{runtime::Handle, sync::OnceCell};
@@ -33,16 +33,26 @@ pub struct Pulsar {
 }
 
 struct Shared {
+    settings: Settings,
+    client: OnceCell<PulsarClient>,
+}
+
+#[derive(Clone, Default)]
+struct Settings {
     service_url: String,
     authentication: Option<PulsarAuthentication>,
-    client: OnceCell<PulsarClient>,
+    tls_trust_certs_file: Option<String>,
+    tls_allow_insecure: bool,
 }
 
 impl Pulsar {
     /// A handle for the broker at `service_url`, using the `pulsar://` or
     /// `pulsar+ssl://` scheme, without authentication.
     pub fn new(service_url: impl Into<String>) -> Self {
-        Self::from_parts(service_url.into(), None)
+        Self::from_parts(Settings {
+            service_url: service_url.into(),
+            ..Settings::default()
+        })
     }
 
     /// Authenticates with a JWT, using the `token` method.
@@ -53,7 +63,21 @@ impl Pulsar {
     /// Authenticates with static credentials sent with Pulsar's `CONNECT`
     /// command.
     pub fn authentication(self, authentication: PulsarAuthentication) -> Self {
-        Self::from_parts(self.shared.service_url.clone(), Some(authentication))
+        self.configure(|settings| settings.authentication = Some(authentication))
+    }
+
+    /// Verifies `pulsar+ssl://` brokers against the CA certificates in the PEM
+    /// file at `path` instead of the system's trusted certificates. The file
+    /// is read when the client connects.
+    pub fn tls_trust_certs_file(self, path: impl Into<String>) -> Self {
+        self.configure(|settings| settings.tls_trust_certs_file = Some(path.into()))
+    }
+
+    /// Accepts any `pulsar+ssl://` broker certificate without verifying it.
+    /// Only for local development against self-signed brokers: the client
+    /// cannot tell a broker from an impostor. Disabled by default.
+    pub fn tls_allow_insecure_connection(self, allow: bool) -> Self {
+        self.configure(|settings| settings.tls_allow_insecure = allow)
     }
 
     /// A source that consumes `topic` through `subscription` and decodes with
@@ -105,9 +129,17 @@ impl Pulsar {
     /// use `pulsar://` or `pulsar+ssl://`, or when the authentication has an
     /// empty method or no data.
     pub fn validate(&self) -> Result<(), Error> {
-        validate_service_url(&self.shared.service_url)?;
-        if let Some(authentication) = &self.shared.authentication {
+        let settings = &self.shared.settings;
+        validate_service_url(&settings.service_url)?;
+        if let Some(authentication) = &settings.authentication {
             authentication.validate()?;
+        }
+        if let Some(path) = &settings.tls_trust_certs_file {
+            ensure!(
+                !path.trim().is_empty(),
+                Error::config,
+                "Pulsar TLS trust certificate path must not be empty"
+            );
         }
         Ok(())
     }
@@ -118,22 +150,37 @@ impl Pulsar {
             .client
             .get_or_try_init(|| async {
                 self.validate()?;
+                let settings = &self.shared.settings;
                 let mut builder = PulsarClient::builder()
-                    .service_url(&self.shared.service_url)
-                    .enable_reconnect(SupervisorConfig::default());
-                if let Some(authentication) = &self.shared.authentication {
+                    .service_url(&settings.service_url)
+                    .enable_reconnect(SupervisorConfig::default())
+                    .tls_allow_insecure_connection(settings.tls_allow_insecure);
+                if let Some(authentication) = &settings.authentication {
                     builder = builder.auth(authentication.provider());
+                }
+                if let Some(path) = &settings.tls_trust_certs_file {
+                    let pem = std::fs::read(path).map_err(|error| {
+                        Error::config(format!(
+                            "cannot read Pulsar TLS trust certificates from {path}: {error}"
+                        ))
+                    })?;
+                    builder = builder.tls_trust_certs_pem(pem);
                 }
                 Ok(builder.build().await?)
             })
             .await
     }
 
-    fn from_parts(service_url: String, authentication: Option<PulsarAuthentication>) -> Self {
+    fn configure(self, change: impl FnOnce(&mut Settings)) -> Self {
+        let mut settings = self.shared.settings.clone();
+        change(&mut settings);
+        Self::from_parts(settings)
+    }
+
+    fn from_parts(settings: Settings) -> Self {
         Self {
             shared: Arc::new(Shared {
-                service_url,
-                authentication,
+                settings,
                 client: OnceCell::new(),
             }),
         }
@@ -143,8 +190,16 @@ impl Pulsar {
 impl fmt::Debug for Pulsar {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Pulsar")
-            .field("service_url", &self.shared.service_url)
-            .field("authentication", &self.shared.authentication)
+            .field("service_url", &self.shared.settings.service_url)
+            .field("authentication", &self.shared.settings.authentication)
+            .field(
+                "tls_trust_certs_file",
+                &self.shared.settings.tls_trust_certs_file,
+            )
+            .field(
+                "tls_allow_insecure",
+                &self.shared.settings.tls_allow_insecure,
+            )
             .finish_non_exhaustive()
     }
 }

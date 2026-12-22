@@ -8,6 +8,7 @@ use super::{
 use crate::error::{BoxError, Context, Error};
 use google_cloud_auth::credentials::{
     Builder as DefaultCredentials, Credentials, anonymous::Builder as Anonymous,
+    service_account::Builder as ServiceAccount,
 };
 use google_cloud_pubsub::client::{Publisher, Subscriber};
 use std::{fmt, sync::Arc, time::Duration};
@@ -46,6 +47,7 @@ pub struct PubSub {
 struct Settings {
     endpoint: Option<String>,
     anonymous: bool,
+    service_account_key_file: Option<String>,
 }
 
 struct Shared {
@@ -58,7 +60,7 @@ impl PubSub {
     /// A handle for `https://pubsub.googleapis.com` with Application Default
     /// Credentials.
     pub fn new() -> Self {
-        Self::from_settings(Settings::default())
+        Self::from_parts(Settings::default())
     }
 
     /// An endpoint replacing `https://pubsub.googleapis.com`, such as a
@@ -70,6 +72,14 @@ impl PubSub {
     /// Sends no credentials, for the Pub/Sub emulator.
     pub fn anonymous(self) -> Self {
         self.configure(|settings| settings.anonymous = true)
+    }
+
+    /// Authenticates as the service account whose JSON key file is at `path`,
+    /// instead of Application Default Credentials. The file is read when the
+    /// first client is created. Application Default Credentials also read a
+    /// key file named by `GOOGLE_APPLICATION_CREDENTIALS`.
+    pub fn service_account_key_file(self, path: impl Into<String>) -> Self {
+        self.configure(|settings| settings.service_account_key_file = Some(path.into()))
     }
 
     /// A source that consumes `subscription`, such as
@@ -163,6 +173,21 @@ impl PubSub {
                 if self.shared.settings.anonymous {
                     return Ok(Anonymous::new().build());
                 }
+                if let Some(path) = &self.shared.settings.service_account_key_file {
+                    let key = std::fs::read(path).map_err(|error| {
+                        Error::config(format!(
+                            "cannot read the Google Cloud service account key {path}: {error}"
+                        ))
+                    })?;
+                    let key: serde_json::Value = serde_json::from_slice(&key).map_err(|error| {
+                        Error::config(format!(
+                            "the Google Cloud service account key {path} is not JSON: {error}"
+                        ))
+                    })?;
+                    return Ok(ServiceAccount::new(key)
+                        .build()
+                        .context("reading the Google Cloud service account key")?);
+                }
                 Ok::<_, BoxError>(
                     DefaultCredentials::default()
                         .build()
@@ -175,10 +200,10 @@ impl PubSub {
     fn configure(self, change: impl FnOnce(&mut Settings)) -> Self {
         let mut settings = self.shared.settings.clone();
         change(&mut settings);
-        Self::from_settings(settings)
+        Self::from_parts(settings)
     }
 
-    fn from_settings(settings: Settings) -> Self {
+    fn from_parts(settings: Settings) -> Self {
         Self {
             shared: Arc::new(Shared {
                 settings,

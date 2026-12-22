@@ -36,6 +36,7 @@ pub(super) struct SourceConfig {
     pub(super) queue: String,
     pub(super) prefetch: u16,
     pub(super) ordered: bool,
+    pub(super) consumer_tag: Option<String>,
 }
 
 impl SourceConfig {
@@ -44,6 +45,7 @@ impl SourceConfig {
             queue,
             prefetch: 100,
             ordered: false,
+            consumer_tag: None,
         }
     }
 
@@ -54,6 +56,9 @@ impl SourceConfig {
             "RabbitMQ queue is required"
         );
         short_string("queue name", &self.queue)?;
+        if let Some(tag) = &self.consumer_tag {
+            short_string("consumer tag", tag)?;
+        }
         ensure!(
             self.prefetch > 0,
             Error::config,

@@ -9,11 +9,13 @@ mod config;
 mod metrics;
 mod record;
 mod server;
+mod settings;
 mod sink;
 mod source;
 
 pub use client::HttpClient;
 pub use config::{HttpMethod, ResponseTiming};
 pub use record::{HttpMetadata, HttpPublish, HttpRecord};
+pub use settings::{HttpBasicAuth, HttpClientSettings, HttpSinkSettings, HttpSourceSettings};
 pub use sink::{HttpPrepared, HttpSink};
 pub use source::{HttpMessage, HttpSource};

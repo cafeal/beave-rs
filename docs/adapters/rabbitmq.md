@@ -60,6 +60,13 @@ The source's `prefetch` is the `basic.qos` prefetch count, 100 by default: the n
 the source's buffered and in-flight deliveries together, so keep it at least as
 large as the subscription's `max_in_flight`.
 
+`consumer_tag` on a source names its consumer in the broker's management
+tools; by default the broker generates a tag. Connection options such as
+`heartbeat` go in the URI's query, as in `amqp://host/%2f?heartbeat=30`.
+
+To build the handle, sources, and sinks from a configuration file, see
+[Configuration files](../configuration.md).
+
 ## Records
 
 `RabbitMqRecord<T>` is the decoded input and `RabbitMqPublish<T>` the output.

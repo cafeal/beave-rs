@@ -139,3 +139,146 @@ pub(super) fn validate_properties(properties: &HashMap<String, String>) -> Resul
     }
     Ok(())
 }
+
+/// A duration as whole milliseconds, the unit of librdkafka's time properties.
+pub(super) fn millis(duration: Duration) -> String {
+    duration.as_millis().to_string()
+}
+
+/// librdkafka `security.protocol`.
+///
+/// Written `"plaintext"`, `"ssl"`, `"sasl_plaintext"`, or `"sasl_ssl"` in
+/// [settings](crate::settings).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum KafkaSecurityProtocol {
+    /// No TLS and no SASL.
+    Plaintext,
+    /// TLS without SASL.
+    Ssl,
+    /// SASL without TLS.
+    SaslPlaintext,
+    /// SASL over TLS.
+    SaslSsl,
+}
+
+impl KafkaSecurityProtocol {
+    pub(super) fn as_str(self) -> &'static str {
+        match self {
+            Self::Plaintext => "PLAINTEXT",
+            Self::Ssl => "SSL",
+            Self::SaslPlaintext => "SASL_PLAINTEXT",
+            Self::SaslSsl => "SASL_SSL",
+        }
+    }
+}
+
+/// A SASL mechanism with a username and password, librdkafka
+/// `sasl.mechanism`.
+///
+/// Written `"plain"`, `"scram_sha_256"`, or `"scram_sha_512"` in
+/// [settings](crate::settings).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum KafkaSaslMechanism {
+    /// `PLAIN`.
+    Plain,
+    /// `SCRAM-SHA-256`.
+    #[serde(rename = "scram_sha_256")]
+    ScramSha256,
+    /// `SCRAM-SHA-512`.
+    #[serde(rename = "scram_sha_512")]
+    ScramSha512,
+}
+
+impl KafkaSaslMechanism {
+    pub(super) fn as_str(self) -> &'static str {
+        match self {
+            Self::Plain => "PLAIN",
+            Self::ScramSha256 => "SCRAM-SHA-256",
+            Self::ScramSha512 => "SCRAM-SHA-512",
+        }
+    }
+}
+
+/// Which acknowledgements a producer waits for, librdkafka `acks`.
+///
+/// Written `"none"`, `"leader"`, or `"all"` in [settings](crate::settings).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum KafkaAcks {
+    /// No acknowledgement (`0`): a publication succeeds once it is sent.
+    None,
+    /// The partition leader's acknowledgement (`1`).
+    Leader,
+    /// Acknowledgement by all in-sync replicas (`all`).
+    All,
+}
+
+impl KafkaAcks {
+    pub(super) fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "0",
+            Self::Leader => "1",
+            Self::All => "all",
+        }
+    }
+}
+
+/// Compression of a producer's batches, librdkafka `compression.type`.
+///
+/// Written `"none"`, `"gzip"`, `"snappy"`, `"lz4"`, or `"zstd"` in
+/// [settings](crate::settings).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum KafkaCompression {
+    /// No compression.
+    None,
+    /// gzip.
+    Gzip,
+    /// Snappy.
+    Snappy,
+    /// LZ4.
+    Lz4,
+    /// Zstandard.
+    Zstd,
+}
+
+impl KafkaCompression {
+    pub(super) fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Gzip => "gzip",
+            Self::Snappy => "snappy",
+            Self::Lz4 => "lz4",
+            Self::Zstd => "zstd",
+        }
+    }
+}
+
+/// Where a consumer group without a committed offset starts reading,
+/// librdkafka `auto.offset.reset`.
+///
+/// Written `"earliest"` or `"latest"` in [settings](crate::settings).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum KafkaOffsetReset {
+    /// The oldest retained record.
+    Earliest,
+    /// The next record produced.
+    Latest,
+}
+
+impl KafkaOffsetReset {
+    pub(super) fn as_str(self) -> &'static str {
+        match self {
+            Self::Earliest => "earliest",
+            Self::Latest => "latest",
+        }
+    }
+}
