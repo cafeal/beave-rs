@@ -97,6 +97,7 @@
 //! # Guides
 //!
 //! - [Runtime behavior and configuration](https://github.com/cafeal/beave-rs/blob/main/docs/runtime.md)
+//! - [Configuration files](https://github.com/cafeal/beave-rs/blob/main/docs/configuration.md)
 //! - [Adapters and delivery semantics](https://github.com/cafeal/beave-rs/blob/main/docs/adapters.md)
 //! - [Codecs](https://github.com/cafeal/beave-rs/blob/main/docs/codecs.md)
 //! - [Architecture and trait contracts](https://github.com/cafeal/beave-rs/blob/main/docs/architecture.md)
@@ -120,6 +121,7 @@ pub mod middleware;
 pub mod propagation;
 pub mod record;
 pub mod retry;
+pub mod settings;
 pub mod shutdown;
 pub mod sink;
 pub mod source;
@@ -153,7 +155,7 @@ pub use codec::Zstd;
 #[cfg(feature = "avro")]
 pub use codec::{Avro, AvroSchema};
 pub use codec::{Codec, Decoder, Encoder, Json, RawBytes, Utf8};
-pub use dead_letter::{DEAD_LETTER_HEADER_PREFIX, DeadLetter, DeadLetterDetails};
+pub use dead_letter::{DEAD_LETTER_HEADER_PREFIX, DeadLetter, DeadLetterDetails, DeadLetterSink};
 pub use distribution::{Distribution, Parallel, SourceOrder};
 pub use error::{BoxError, Error};
 pub use error_policy::{ErrorPolicy, FailureAction, FailureKind};
@@ -166,6 +168,7 @@ pub use middleware::{Flow, MapMetadata, Middleware};
 pub use propagation::PropagationCarrier;
 pub use record::{SamePlatform, ValueRecord};
 pub use retry::{Jitter, RetryPolicy};
+pub use settings::SubscriptionSettings;
 pub use shutdown::CancellationToken;
 pub use sink::{Completion, PublishRejected, Sink};
 pub use source::{Receive, ReceiveError, Source, SourceItem, SourceProbe, SourceRaw};

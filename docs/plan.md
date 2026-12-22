@@ -254,6 +254,25 @@ documents describe what each handle shares. Remaining work:
 - Decide whether HTTP sources should share one listener and route by path.
 - Decide whether to add Entra ID authentication to the Service Bus handle.
 
+## Configuration file follow-ups
+
+Handles, sources, sinks, and subscriptions build from `serde` settings types;
+see [Configuration files](configuration.md). Remaining work:
+
+- Verify against live brokers the settings added with them: Pulsar
+  `compression`, `batching` (including resends of a failed batch),
+  `initial_position`, `consumer_name`, and `tls_trust_certs_file`; Kafka
+  `tls_*` with an SSL-enabled librdkafka; the SQS `profile`; and the Pub/Sub
+  `service_account_key_file`.
+- Decide whether to add Pulsar OAuth 2.0 client-credentials authentication.
+  magnetar's `auth-oauth2` feature provides the flow, but its token must be
+  fetched before connecting and refreshed for reconnects, and it adds an HTTP
+  client dependency.
+- Decide whether Service Bus sources should renew message locks, which would
+  make a `max_lock_renewal` setting meaningful.
+- Decide whether `source_from` and `sink_from` need counterparts that take a
+  codec value, for codecs without a useful default such as `Avro::new`.
+
 ## Kafka rebalance behavior
 
 The [graceful handoff](adapters/kafka.md#graceful-handoff) and partition pause

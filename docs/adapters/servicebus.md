@@ -78,6 +78,9 @@ contacting Service Bus. The adapters create no entities; create queues, topics,
 subscriptions, and their rules with infrastructure tooling before the
 subscription starts.
 
+To build the handle, sources, and sinks from a configuration file, see
+[Configuration files](../configuration.md).
+
 ## Records
 
 `ServiceBusRecord<T>` is the decoded input and `ServiceBusPublish<T>` the

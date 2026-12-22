@@ -1,4 +1,9 @@
-use super::{client::Pulsar, config::SinkConfig, producer::Producers, record::PulsarPublish};
+use super::{
+    client::Pulsar,
+    config::{PulsarBatching, PulsarCompression, SinkConfig},
+    producer::Producers,
+    record::PulsarPublish,
+};
 use crate::{
     adapters::pending::PendingLimit,
     codec::Encoder,
@@ -118,6 +123,21 @@ impl<C> PulsarSink<C> {
             connection: Connection::new(pulsar, config),
             codec: Arc::new(codec),
         }
+    }
+
+    /// Compresses each message, or each batch with
+    /// [`batching`](Self::batching). Defaults to
+    /// [`None`](PulsarCompression::None).
+    pub fn compression(mut self, compression: PulsarCompression) -> Self {
+        self.connection.config.compression = compression;
+        self
+    }
+
+    /// Sends messages in batches. Disabled by default, so each message is
+    /// sent on its own.
+    pub fn batching(mut self, batching: PulsarBatching) -> Self {
+        self.connection.config.batching = Some(batching);
+        self
     }
 
     /// Names each partition's producer. By default the broker assigns names.

@@ -12,21 +12,33 @@ use std::{
 /// The delay before retry `n` is `initial_delay * 2^(n - 1)`, capped at `max_delay`, and
 /// then randomized by `jitter`. The default makes three attempts starting at 100 ms, capped
 /// at 5 s, without jitter.
-#[derive(Clone, Debug)]
+///
+/// Deserializes from [settings](crate::settings); missing fields keep their defaults:
+///
+/// ```toml
+/// handler_retry = { max_attempts = 5, initial_delay = "200ms", max_delay = "10s", jitter = "full" }
+/// ```
+#[derive(Clone, Debug, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
 #[non_exhaustive]
 pub struct RetryPolicy {
     /// Includes the initial attempt; must be at least one.
     pub max_attempts: usize,
     /// Delay before the first retry.
+    #[serde(deserialize_with = "crate::settings::duration::required")]
     pub initial_delay: Duration,
     /// Upper bound of the exponential delay, applied before jitter.
+    #[serde(deserialize_with = "crate::settings::duration::required")]
     pub max_delay: Duration,
     /// Randomization applied to each delay.
     pub jitter: Jitter,
 }
 
 /// Randomization applied to the capped exponential delay before each retry.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+///
+/// Written `"none"`, `"full"`, or `"equal"` in [settings](crate::settings).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum Jitter {
     /// Wait exactly the capped exponential delay.

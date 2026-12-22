@@ -48,7 +48,7 @@ impl ServiceBus {
     /// credential with [`shared_access_key`](Self::shared_access_key) or
     /// [`shared_access_signature`](Self::shared_access_signature).
     pub fn new(namespace: impl Into<String>) -> Self {
-        Self::from_settings(Settings::new(namespace.into()))
+        Self::from_parts(Settings::new(namespace.into()))
     }
 
     /// Reads a connection string as the Azure portal and the emulator show it,
@@ -59,7 +59,7 @@ impl ServiceBus {
     /// `EntityPath` is refused: pass the entity to the source or sink instead,
     /// where the key of an entity-level policy still works for that entity.
     pub fn from_connection_string(connection_string: &str) -> Result<Self, Error> {
-        Settings::from_connection_string(connection_string).map(Self::from_settings)
+        Settings::from_connection_string(connection_string).map(Self::from_parts)
     }
 
     /// Authenticates with a shared access policy `name`, such as
@@ -159,10 +159,10 @@ impl ServiceBus {
     fn configure(self, change: impl FnOnce(&mut Settings)) -> Self {
         let mut settings = self.shared.settings.clone();
         change(&mut settings);
-        Self::from_settings(settings)
+        Self::from_parts(settings)
     }
 
-    fn from_settings(settings: Settings) -> Self {
+    fn from_parts(settings: Settings) -> Self {
         Self {
             shared: Arc::new(Shared {
                 settings,

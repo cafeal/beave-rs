@@ -9,13 +9,21 @@ use std::time::Duration;
 /// when it holds `max_deliveries` deliveries or `max_linger` after that first
 /// delivery, whichever comes first. Batches commit one at a time; deliveries
 /// that complete while a batch commits form the next one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+///
+/// Deserializes from [settings](crate::settings); missing fields keep their defaults:
+///
+/// ```toml
+/// transaction_batch = { max_deliveries = 500, max_linger = "50ms" }
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
 #[non_exhaustive]
 pub struct TransactionBatch {
     /// Maximum number of deliveries committed in one transaction.
     pub max_deliveries: usize,
     /// Maximum time the first delivery of a batch waits for more deliveries
     /// before the batch commits.
+    #[serde(deserialize_with = "crate::settings::duration::required")]
     pub max_linger: Duration,
 }
 

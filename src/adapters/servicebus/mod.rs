@@ -14,6 +14,7 @@ mod inherit;
 mod lock;
 mod management;
 mod record;
+mod settings;
 mod sink;
 mod source;
 
@@ -26,6 +27,9 @@ pub(crate) use record::text_properties;
 pub use record::{
     ServiceBusApplicationProperties, ServiceBusMetadata, ServiceBusProperties, ServiceBusPublish,
     ServiceBusRecord, ServiceBusValue,
+};
+pub use settings::{
+    ServiceBusSettings, ServiceBusSharedAccessKey, ServiceBusSinkSettings, ServiceBusSourceSettings,
 };
 pub use sink::{ServiceBusPrepared, ServiceBusSink};
 pub use source::{ServiceBusMessage, ServiceBusSource};

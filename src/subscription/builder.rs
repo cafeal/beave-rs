@@ -16,6 +16,7 @@ use crate::{
     health::Tracker,
     middleware::Middleware,
     retry::RetryPolicy,
+    settings::{SubscriptionSettings, set},
     sink::Sink,
     source::{Source, SourceItem, SourceRaw},
     state::{Distributable, Keying, StateContext, Unkeyed},
@@ -304,6 +305,36 @@ impl<S: Source, K: Sink<O>, O: Send + Sync + 'static, Ks: Keying> Subscription<S
         self
     }
 
+    /// Applies settings read from configuration, calling the builder method of
+    /// each field that is set. Builder methods called afterwards override them.
+    pub fn settings(self, settings: SubscriptionSettings) -> Self {
+        let SubscriptionSettings {
+            concurrency,
+            max_in_flight,
+            max_in_flight_per_key,
+            handler_retry,
+            receive_retry,
+            publish_retry,
+            dead_letter_retry,
+            drain_timeout,
+            stall_timeout,
+            error_policy,
+            transaction_batch,
+        } = settings;
+        let mut this = self;
+        this = set(this, concurrency, Self::concurrency);
+        this = set(this, max_in_flight, Self::max_in_flight);
+        this = set(this, max_in_flight_per_key, Self::max_in_flight_per_key);
+        this = set(this, handler_retry, Self::handler_retry);
+        this = set(this, receive_retry, Self::receive_retry);
+        this = set(this, publish_retry, Self::publish_retry);
+        this = set(this, dead_letter_retry, Self::dead_letter_retry);
+        this = set(this, drain_timeout, Self::drain_timeout);
+        this = set(this, stall_timeout, Self::stall_timeout);
+        this = set(this, error_policy, Self::error_policy);
+        set(this, transaction_batch, Self::transaction_batch)
+    }
+
     /// The subscription name.
     pub fn name(&self) -> &str {
         &self.name
@@ -366,5 +397,40 @@ impl<S: Source, K: Sink<O>, O: Send + Sync + 'static, Ks: Keying> Subscription<S
             "transactional subscriptions require a distribution that keeps the source order"
         );
         self.config.error_policy.validate(self.dlq.is_some())
+    }
+}
+
+#[cfg(test)]
+mod settings_tests {
+    use crate::SubscriptionSettings;
+    use crate::{ErrorPolicy, FailureAction, InMemorySink, IterSource, RetryPolicy, Subscription};
+    use std::time::Duration;
+
+    #[test]
+    fn subscription_settings_call_the_builder_methods() {
+        let settings = SubscriptionSettings {
+            concurrency: Some(8),
+            max_in_flight_per_key: Some(4),
+            handler_retry: Some(RetryPolicy::default().max_attempts(9)),
+            stall_timeout: Some(Duration::from_secs(60)),
+            error_policy: Some(ErrorPolicy::default().rejected(FailureAction::Discard)),
+            ..SubscriptionSettings::default()
+        };
+        let subscription = Subscription::new(
+            "numbers",
+            IterSource::new([1]),
+            InMemorySink::<i32>::default(),
+            |value: i32| async move { Ok(value) },
+        )
+        .settings(settings)
+        .max_in_flight(32);
+        let config = &subscription.config;
+        assert_eq!(config.concurrency, 8);
+        assert_eq!(config.max_in_flight, 32);
+        assert_eq!(config.max_in_flight_per_key, Some(4));
+        assert_eq!(config.handler_retry.max_attempts, 9);
+        assert_eq!(config.stall_timeout, Some(Duration::from_secs(60)));
+        assert_eq!(config.error_policy.rejected, FailureAction::Discard);
+        assert_eq!(config.drain_timeout, Duration::from_secs(30));
     }
 }

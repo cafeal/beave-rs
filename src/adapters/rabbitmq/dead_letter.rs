@@ -115,3 +115,9 @@ impl RabbitMqPublish<Vec<u8>> {
         }
     }
 }
+
+crate::dead_letter::forward_dead_letters!(
+    super::sink::RabbitMqSink<crate::codec::RawBytes>,
+    RabbitMqRecord<Vec<u8>>,
+    RabbitMqPublish<Vec<u8>>
+);

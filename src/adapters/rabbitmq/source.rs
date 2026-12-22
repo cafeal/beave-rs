@@ -81,6 +81,13 @@ impl<C> RabbitMqSource<C> {
         self
     }
 
+    /// Names the consumer in the broker's management tools. By default the
+    /// broker generates a tag.
+    pub fn consumer_tag(mut self, tag: impl Into<String>) -> Self {
+        self.config.consumer_tag = Some(tag.into());
+        self
+    }
+
     /// Checks the handle and source settings without connecting.
     ///
     /// Fails when the handle is invalid, the queue name is empty or longer than
@@ -99,7 +106,10 @@ impl<C> RabbitMqSource<C> {
             let consumer = channel
                 .basic_consume(
                     short_string("queue name", &self.config.queue)?,
-                    "".into(),
+                    short_string(
+                        "consumer tag",
+                        self.config.consumer_tag.as_deref().unwrap_or_default(),
+                    )?,
                     BasicConsumeOptions::default(),
                     FieldTable::default(),
                 )

@@ -12,13 +12,20 @@ beavers = { version = "0.1", features = ["kafka"] }
 A `Kafka` handle holds the bootstrap brokers and the librdkafka settings that
 every client built from it uses. `property` sets a librdkafka property on every
 consumer and producer of the handle, `producer_property` on its producers only,
-and `sasl_plain` configures SASL/PLAIN authentication, over TLS unless
-`security.protocol` is set otherwise. `handle.source::<C>(group_id, topics)`
+and typed methods cover common settings: `client_id`, `security_protocol`,
+`sasl_plain`, `sasl_scram_sha_256`, and `sasl_scram_sha_512` (SASL over TLS
+unless `security_protocol` says otherwise), `tls`, `tls_ca_location`, and
+`tls_client_certificate` (TLS needs librdkafka built with SSL support, which
+the application enables with the `ssl` or `ssl-vendored` feature of its own
+`rdkafka` dependency), and the producer settings `acks`, `compression`,
+`linger`, `batch_size`, `message_timeout`, and `idempotence`. `handle.source::<C>(group_id, topics)`
 builds a source and `handle.sink::<C>(topic)` a sink that publishes every
 output to `topic`; `source_with_codec` and `sink_with_codec` take a codec value
 as their first argument instead of using the codec's default. Optional settings
-are builder methods on the source and sink, such as `property` on a source for
-consumer-only settings like `auto.offset.reset`, or `max_pending` on a sink.
+are builder methods on the source and sink, such as `auto_offset_reset`,
+`session_timeout`, `max_poll_interval`, and `property` on a source for
+consumer-only settings, or `max_pending` on a sink. To build all of them from
+a configuration file, see [Configuration files](../configuration.md).
 
 ```rust
 use beavers::{Utf8, adapters::kafka::{Kafka, KafkaPublish}};

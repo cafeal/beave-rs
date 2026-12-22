@@ -287,6 +287,10 @@ its closing state.
 platform without any fails every `https` publication. The codec does not set
 `content-type`, so set it with `header`.
 
+`bearer_token` and `basic_auth` on the handle send an `Authorization` header
+with every request. To build the client, sinks, and source from a
+configuration file, see [Configuration files](../configuration.md).
+
 ### Requests
 
 `HttpPublish<T>` carries the body and optional `headers`. A header name set on

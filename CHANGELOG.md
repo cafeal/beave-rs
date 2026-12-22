@@ -9,6 +9,30 @@ project follows the versioning policy in
 
 ### Added
 
+- Settings types for configuration files: `SubscriptionSettings` with
+  `Subscription::settings`, and settings for every adapter handle, source, and
+  sink, built with `From` (`TryFrom` for Service Bus and the HTTP source) and
+  `source_from` / `sink_from`. `RetryPolicy`, `ErrorPolicy`, and
+  `TransactionBatch` deserialize too. See `docs/configuration.md`.
+- Kafka builder methods `client_id`, `security_protocol`, `sasl`,
+  `sasl_scram_sha_256`, `sasl_scram_sha_512`, `tls`, `tls_ca_location`,
+  `tls_client_certificate`, `tls_key_password`, `acks`, `compression`,
+  `linger`, `batch_size`, `message_timeout`, and `idempotence` on the handle,
+  and `auto_offset_reset`, `session_timeout`, `heartbeat_interval`,
+  `max_poll_interval`, `fetch_min_bytes`, and `fetch_max_wait` on the source.
+- Pulsar `tls_trust_certs_file` and `tls_allow_insecure_connection` on the
+  handle, `initial_position` and `consumer_name` on the source, and
+  `compression` and `batching` on the sink.
+- `RabbitMqSource::consumer_tag`, `Sqs::profile`,
+  `PubSub::service_account_key_file`, and `HttpClient::bearer_token` and
+  `basic_auth`.
+- `DeadLetterSink`, which forwards dead letters to a broker in their original
+  form with failure details when passed to `Subscription::dead_letter`, and
+  `dead_letter_sink_from` on the Kafka, Pulsar, RabbitMQ, SQS, Pub/Sub, and
+  Service Bus handles to build one from sink settings.
+- Kafka, Pulsar, Pub/Sub, Service Bus, and HTTP reject contradicting
+  security settings, such as SASL with `security_protocol = "plaintext"` or
+  TLS settings on a `pulsar://` URL, with `Error::Config` before connecting.
 - Setter methods on `RetryPolicy` and `ErrorPolicy`, such as
   `RetryPolicy::default().max_attempts(5)`.
 - `Acknowledgements`, returned by `IterSource::acknowledgements`, with

@@ -122,3 +122,9 @@ impl SqsPublish<Vec<u8>> {
         }
     }
 }
+
+crate::dead_letter::forward_dead_letters!(
+    super::sink::SqsSink<crate::codec::RawBytes>,
+    SqsRecord<Vec<u8>>,
+    SqsPublish<Vec<u8>>
+);

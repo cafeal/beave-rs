@@ -70,7 +70,10 @@ impl fmt::Display for FailureKind {
 }
 
 /// What the runtime does with a delivery after a routable failure.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+///
+/// Written `"stop"`, `"dead_letter"`, or `"discard"` in [settings](crate::settings).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum FailureAction {
     /// Stop the subscription with an error and leave the delivery unacknowledged.
@@ -89,7 +92,14 @@ pub enum FailureAction {
 /// stop without ACK. Decode and
 /// encode failures stop by default; choosing `DeadLetter` for them requires a dead-letter sink,
 /// and the subscription fails validation otherwise.
-#[derive(Clone, Debug, PartialEq, Eq)]
+///
+/// Deserializes from [settings](crate::settings); missing fields keep their defaults:
+///
+/// ```toml
+/// error_policy = { decode = "dead_letter", retry_exhausted = "discard" }
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
 #[non_exhaustive]
 pub struct ErrorPolicy {
     /// Action after [`FailureKind::Decode`]. Defaults to [`FailureAction::Stop`].

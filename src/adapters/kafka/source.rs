@@ -1,6 +1,6 @@
 use super::{
     client::Kafka,
-    config::SourceConfig,
+    config::{KafkaOffsetReset, SourceConfig, millis},
     poller::Poller,
     probe::{KafkaProbe, STATISTICS_INTERVAL_MS},
     progress::{CommitGate, Context, KafkaConsumer, Partition, SharedProgress, TransactionGate},
@@ -64,6 +64,44 @@ impl<C> KafkaSource<C> {
     pub fn property(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
         self.config.properties.insert(name.into(), value.into());
         self
+    }
+
+    /// Where the consumer group starts reading a partition without a committed
+    /// offset, librdkafka `auto.offset.reset`. Defaults to
+    /// [`Latest`](KafkaOffsetReset::Latest).
+    pub fn auto_offset_reset(self, reset: KafkaOffsetReset) -> Self {
+        self.property("auto.offset.reset", reset.as_str())
+    }
+
+    /// How long the group coordinator waits for a heartbeat before it removes
+    /// the consumer from the group, librdkafka `session.timeout.ms`. Defaults
+    /// to 45 seconds.
+    pub fn session_timeout(self, timeout: Duration) -> Self {
+        self.property("session.timeout.ms", millis(timeout))
+    }
+
+    /// How often the consumer sends heartbeats to the group coordinator,
+    /// librdkafka `heartbeat.interval.ms`. Defaults to 3 seconds.
+    pub fn heartbeat_interval(self, interval: Duration) -> Self {
+        self.property("heartbeat.interval.ms", millis(interval))
+    }
+
+    /// How long the consumer may go without polling before it leaves the
+    /// group, librdkafka `max.poll.interval.ms`. Defaults to 300 seconds.
+    pub fn max_poll_interval(self, interval: Duration) -> Self {
+        self.property("max.poll.interval.ms", millis(interval))
+    }
+
+    /// Minimum bytes a broker returns for one fetch request, librdkafka
+    /// `fetch.min.bytes`. Defaults to 1.
+    pub fn fetch_min_bytes(self, bytes: usize) -> Self {
+        self.property("fetch.min.bytes", bytes.to_string())
+    }
+
+    /// How long a broker waits to collect `fetch_min_bytes`, librdkafka
+    /// `fetch.wait.max.ms`. Defaults to 500 ms.
+    pub fn fetch_max_wait(self, wait: Duration) -> Self {
+        self.property("fetch.wait.max.ms", millis(wait))
     }
 
     /// Lets deliveries of a revoked partition that already started finish

@@ -181,3 +181,102 @@ where
         ))
     })
 }
+
+/// A broker sink that publishes dead letters in their original form.
+///
+/// Each dead letter becomes the adapter's `from_dead_letter` output, such as
+/// [`KafkaPublish::from_dead_letter`](crate::adapters::kafka::KafkaPublish::from_dead_letter):
+/// the original payload, key, and headers, followed by failure details in
+/// headers or properties named with [`DEAD_LETTER_HEADER_PREFIX`]. The
+/// dead-letter destination can then be read with the original codec and
+/// reprocessed.
+///
+/// Pass it to [`Subscription::dead_letter`](crate::Subscription::dead_letter).
+/// Adapter handles build it from settings with `dead_letter_sink_from`; in
+/// code, wrap a raw-bytes sink of the same adapter as the source:
+///
+/// ```rust,ignore
+/// let dead_letters = DeadLetterSink::new(kafka.sink::<RawBytes>("orders-dlq"));
+/// Subscription::new("orders", source, sink, handler).dead_letter(dead_letters)
+/// ```
+///
+/// It is the same as passing the raw-bytes sink to
+/// [`Subscription::dead_letter_with`](crate::Subscription::dead_letter_with)
+/// with the adapter's `from_dead_letter`.
+#[derive(Clone, Debug)]
+pub struct DeadLetterSink<K>(pub(crate) K);
+
+impl<K> DeadLetterSink<K> {
+    /// Wraps a raw-bytes sink of a broker adapter.
+    pub fn new(sink: K) -> Self {
+        Self(sink)
+    }
+
+    /// The wrapped sink.
+    pub fn into_inner(self) -> K {
+        self.0
+    }
+}
+
+/// Implements [`Sink`](crate::sink::Sink) for dead letters of `$record` on
+/// `DeadLetterSink<$sink>` by converting them with `$publish::from_dead_letter`.
+#[cfg_attr(
+    not(any(
+        feature = "kafka",
+        feature = "pulsar",
+        feature = "rabbitmq",
+        feature = "sqs",
+        feature = "pubsub",
+        feature = "servicebus"
+    )),
+    allow(unused_macros)
+)]
+macro_rules! forward_dead_letters {
+    ($sink:ty, $record:ty, $publish:ty) => {
+        impl<I> $crate::sink::Sink<$crate::dead_letter::DeadLetter<I, $record>>
+            for $crate::dead_letter::DeadLetterSink<$sink>
+        {
+            type Prepared = <$sink as $crate::sink::Sink<$publish>>::Prepared;
+
+            fn prepare(
+                &self,
+                dead_letter: $crate::dead_letter::DeadLetter<I, $record>,
+            ) -> Result<Self::Prepared, $crate::error::BoxError> {
+                $crate::sink::Sink::<$publish>::prepare(
+                    &self.0,
+                    <$publish>::from_dead_letter(dead_letter),
+                )
+            }
+
+            async fn publish(
+                &self,
+                output: &Self::Prepared,
+            ) -> Result<(), $crate::error::BoxError> {
+                $crate::sink::Sink::<$publish>::publish(&self.0, output).await
+            }
+
+            async fn submit(
+                &self,
+                output: &Self::Prepared,
+            ) -> Result<$crate::sink::Completion, $crate::error::BoxError> {
+                $crate::sink::Sink::<$publish>::submit(&self.0, output).await
+            }
+
+            async fn close(&self) -> Result<(), $crate::error::BoxError> {
+                $crate::sink::Sink::<$publish>::close(&self.0).await
+            }
+        }
+    };
+}
+#[cfg_attr(
+    not(any(
+        feature = "kafka",
+        feature = "pulsar",
+        feature = "rabbitmq",
+        feature = "sqs",
+        feature = "pubsub",
+        feature = "servicebus"
+    )),
+    allow(unused_imports)
+)]
+pub(crate) use forward_dead_letters;

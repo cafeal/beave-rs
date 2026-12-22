@@ -6,6 +6,7 @@
 |---|---|
 | [Architecture](architecture.md) | How sources, handlers, and sinks fit together, their trait contracts, and errors |
 | [Runtime guide](runtime.md) | Registration, configuration, processing behavior, shutdown, and limitations, with topic guides for handlers, middleware, errors, tombstones, transactions, observability, and health checks |
+| [Configuration files](configuration.md) | Building handles, sources, sinks, and subscriptions from configuration files and environment variables, and keeping secrets out of files |
 | [Adapters](adapters.md) | Local, channel, Kafka, Pulsar, RabbitMQ, SQS, Pub/Sub, Azure Service Bus, and HTTP adapters, usage, and extension contracts |
 | [Codecs](codecs.md) | Serialization contracts; JSON, raw bytes, UTF-8, Protobuf, Avro, MessagePack, and CBOR codecs; Base64 and compression wrappers |
 | [Testing](testing.md) | Testing handlers, middleware, and error policies with fabricated broker records |
