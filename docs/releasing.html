@@ -109,11 +109,15 @@ what applications must change.</p>
 <li>Rename <code>Unreleased</code> in <code>CHANGELOG.md</code> to the version and release date, and
 start a new empty <code>Unreleased</code> section.</li>
 <li>Set <code>version</code> in <code>Cargo.toml</code> and run <code>cargo check</code> to update <code>Cargo.lock</code>.</li>
-<li>Merge these changes to <code>main</code> and wait for CI, including the package check.</li>
-<li>Run the <code>Release</code> workflow on <code>main</code> from the Actions tab. It refuses a
-version that already has a tag or is already on crates.io, runs
-<code>cargo publish</code>, tags the commit as <code>vX.Y.Z</code>, and creates a GitHub release
-whose notes are the version&#39;s changelog section.</li>
+<li>Open a pull request with these changes, wait for CI, including the package
+check, and merge it to <code>main</code>.</li>
+<li>Approve the <code>crates-io</code> deployment of the <code>Release</code> workflow. The workflow
+runs on every push to <code>main</code> that changes <code>Cargo.toml</code> and releases only
+when the version has no <code>vX.Y.Z</code> tag and is not on crates.io, so other
+changes to <code>Cargo.toml</code> do not ask for approval. It runs <code>cargo publish</code>,
+tags the commit as <code>vX.Y.Z</code>, and creates a GitHub release whose notes are
+the version&#39;s changelog section. If publishing fails, re-run the failed job
+from the Actions tab.</li>
 </ol>
 <p>The workflow publishes with the <code>CARGO_REGISTRY_TOKEN</code> secret, a crates.io API
 token with the <code>publish-new</code> and <code>publish-update</code> scopes, limited to the
