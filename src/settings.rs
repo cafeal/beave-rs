@@ -204,7 +204,9 @@ pub(crate) mod duration {
 /// Deserializer for a list of strings written either as a list,
 /// `["orders", "refunds"]`, or as one comma-separated string,
 /// `"orders,refunds"`, which is how an environment variable carries a list.
-#[cfg(feature = "kafka")]
+// Only some adapters have list settings (Kafka today), so a build without
+// them leaves this unused.
+#[cfg_attr(not(feature = "kafka"), allow(dead_code))]
 pub(crate) mod string_list {
     use serde::{
         Deserializer,
