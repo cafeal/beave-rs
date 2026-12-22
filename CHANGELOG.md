@@ -82,9 +82,16 @@ project follows the versioning policy in
 - `IntoHandler` markers gained a fourth element, `Stateless` or `WithState`;
   `Subscription::new`, `Subscription::new_emitting`, and `App::subscribe` infer
   it.
+- `Subscription::new` and `App::subscribe` also take a handler returning
+  `Emit<T>`, choosing one output or `Emit` from the handler's return type and
+  the sink. A sink whose item type is not otherwise fixed, such as
+  `InMemorySink::default()`, or a handler that never returns `Ok`, may need its
+  type written out.
 
 ### Removed
 
+- `Subscription::new_emitting`; pass a handler returning `Emit<T>` to
+  `Subscription::new` or `App::subscribe` instead.
 - `SubscriptionConfig` and `Subscription::config`; the `Subscription` builder
   methods set every setting.
 - `ProcessingOrder` and `Subscription::ordering`; use `Subscription::distribution`

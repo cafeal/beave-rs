@@ -30,7 +30,7 @@ async fn publish_retry_does_not_repeat_handler_or_mapping() {
                     acks: acks.clone(),
                     fail_always: false,
                 },
-                move |n| {
+                move |n: i32| {
                     handler_calls.fetch_add(1, Ordering::SeqCst);
                     async move { Ok(n) }
                 },
@@ -66,7 +66,7 @@ async fn exhausted_publish_never_acks() {
                     "exhausted_publish_never_acks",
                     source,
                     sink,
-                    |n| async move { Ok(n) }
+                    |n: i32| async move { Ok(n) }
                 )
                 .publish_retry(fast())
             )
@@ -92,14 +92,14 @@ async fn receive_retries_reset_after_success() {
         .into(),
         calls: Arc::default(),
     };
-    let sink = InMemorySink::default();
+    let sink = InMemorySink::<i32>::default();
     App::new()
         .subscription(
             Subscription::new(
                 "receive_retries_reset_after_success",
                 source,
                 sink.clone(),
-                |n| async move { Ok(n) },
+                |n: i32| async move { Ok(n) },
             )
             .receive_retry(fast()),
         )
@@ -123,8 +123,8 @@ async fn receive_fatal_and_exhaustion_stop() {
                     Subscription::new(
                         "receive_fatal_and_exhaustion_stop",
                         source,
-                        InMemorySink::default(),
-                        |n| async move { Ok(n) }
+                        InMemorySink::<i32>::default(),
+                        |n: i32| async move { Ok(n) }
                     )
                     .receive_retry(fast())
                 )
@@ -149,8 +149,8 @@ async fn receive_backoff_can_be_interrupted() {
         Subscription::new(
             "receive_backoff_can_be_interrupted",
             source,
-            InMemorySink::default(),
-            |n| async move { Ok(n) },
+            InMemorySink::<i32>::default(),
+            |n: i32| async move { Ok(n) },
         )
         .receive_retry(
             RetryPolicy::default()
@@ -183,12 +183,12 @@ async fn handler_retry_is_explicit() {
             Subscription::new(
                 "handler_retry_is_explicit",
                 source,
-                InMemorySink::default(),
-                move |n| {
+                InMemorySink::<i32>::default(),
+                move |n: i32| {
                     let attempt = counter.fetch_add(1, Ordering::SeqCst);
                     async move {
                         if attempt < 2 {
-                            Err(HandlerError::Retry(BoxError::from("again")))
+                            Err::<i32, _>(HandlerError::Retry(BoxError::from("again")))
                         } else {
                             Ok(n)
                         }

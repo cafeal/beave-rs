@@ -8,7 +8,7 @@ use crate::{
     sink::Sink,
     source::Source,
     state::Keying,
-    subscription::{IntoHandler, One, Subscription},
+    subscription::{IntoHandler, Subscription},
 };
 use std::{collections::HashSet, future::Future, pin::Pin};
 use tokio::task::JoinSet;
@@ -51,8 +51,9 @@ impl App {
     /// Use [`subscription`](Self::subscription) to register a configured [`Subscription`].
     ///
     /// The handler takes the received record or its value and returns the sink's
-    /// output type or a plain value; see [`IntoHandler`] for the accepted shapes.
-    pub fn subscribe<S, K, H, In, Out, St>(
+    /// output type or a plain value, or an [`Emit`](crate::Emit) of either for
+    /// zero, one, or many outputs; see [`IntoHandler`] for the accepted shapes.
+    pub fn subscribe<S, K, H, In, Out, C, St>(
         self,
         name: impl Into<String>,
         source: S,
@@ -61,7 +62,7 @@ impl App {
     ) -> Self
     where
         S: Source,
-        H: IntoHandler<S, K, (In, Out, One, St)>,
+        H: IntoHandler<S, K, (In, Out, C, St)>,
         K: Sink<H::Output>,
     {
         self.subscription(Subscription::new(name, source, sink, handler))

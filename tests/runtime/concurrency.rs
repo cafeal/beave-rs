@@ -42,8 +42,8 @@ async fn backpressure_limits_receiving_and_allows_parallel_work() {
         Subscription::new(
             "backpressure_limits_receiving_and_allows_parallel_work",
             source,
-            InMemorySink::default(),
-            move |n| {
+            InMemorySink::<i32>::default(),
+            move |n: i32| {
                 let gate = handler_gate.clone();
                 let count = count.clone();
                 async move {
